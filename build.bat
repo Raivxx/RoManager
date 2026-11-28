@@ -1,0 +1,44 @@
+@echo off
+setlocal
+title RobloxAccountManager.exe bauen
+REM Baut dist\RobloxAccountManager.exe. Fehlt Python, wird es automatisch per winget installiert
+REM (nur zum BAUEN noetig - die fertige EXE laeuft ohne Python).
+
+set "PY="
+where py >nul 2>nul && set "PY=py -3"
+if not defined PY where python >nul 2>nul && set "PY=python"
+if not defined PY if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" set "PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+if not defined PY (
+    echo Python fehlt - wird jetzt automatisch installiert ^(einmalig, nur zum Bauen^)...
+    winget install -e --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements || goto :nowinget
+    set "PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+)
+
+"%PY%" --version >nul 2>nul || %PY% --version >nul 2>nul || goto :nopython
+echo Installiere Bau-Werkzeuge...
+%PY% -m pip install --upgrade pip >nul
+%PY% -m pip install -r requirements.txt || goto :err
+echo Baue EXE (dauert 1-2 Minuten)...
+%PY% -m PyInstaller --noconsole --onefile --clean --name RobloxAccountManager --hidden-import websocket main.py || goto :err
+echo.
+echo ===============================================
+echo  FERTIG: dist\RobloxAccountManager.exe
+echo  Diese eine Datei laeuft ohne Python.
+echo ===============================================
+explorer dist
+pause
+exit /b 0
+
+:nowinget
+echo winget nicht verfuegbar. Bitte Python 3.12 von python.org installieren (Haken "Add to PATH") und build.bat erneut starten.
+pause
+exit /b 1
+:nopython
+echo Python wurde installiert, ist aber noch nicht im PATH. Bitte build.bat einfach NOCH EINMAL starten.
+pause
+exit /b 1
+:err
+echo.
+echo FEHLER beim Bauen - bitte die letzten Zeilen oben kopieren und schicken.
+pause
+exit /b 1

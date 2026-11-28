@@ -1,0 +1,501 @@
+"""Accounts-Seite: Kartenraster, Detailkarte, Start-Karte, Kontextmenü, Prüfung und Hinzufügen."""
+import base64, tkinter as tk, webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from tkinter import filedialog, messagebox, simpledialog, ttk
+
+from . import api, browser, flags, logic, roblox
+from .importdlg import ImportDialog
+from .pages import Page
+from .theme import BAD, FONT, FONT_B, FONT_BIG, FONT_H2, FONT_S, OK, P, RButton, WARN, style_menu
+from .widgets import Avatar, CardGrid, ProgressDialog, ask_choice, card
+
+SORTS = {"Name": "username", "Gruppe": "group", "Robux": "robux", "Zuletzt benutzt": "last",
+         "Favoriten zuerst": "fav", "Status": "st", "Aktivität": "act"}
+
+
+class AccountsPage(Page):
+    title, subtitle = "Accounts", ""
+
+    def __init__(self, app, parent):
+        super().__init__(app, parent)
+        self.sort_rev = False
+        self._fetching = set()
+        self.avatars = {}
+        self.avatars_big = {}
+        self._ctx = None
+        self._build_header()
+        self._build_stats()
+        self._build_toolbar()
+        body = ttk.Frame(self)
+        body.pack(fill="both", expand=True, padx=28, pady=(0, 18))
+        self.cardgrid = CardGrid(body, card_w=app.store.settings.get("card_w", 250), card_h=128, on_select=self.show_details,
+                                 on_open=self._on_open, on_menu=self._popup,
+                                 empty="Noch keine Accounts.\nImportiere deine Cookies oder logge dich per Browser ein.")
+        self.cardgrid.pack(side="left", fill="both", expand=True)
+        side = ttk.Frame(body, width=340)
+        side.pack(side="left", fill="y", padx=(18, 0))
+        side.pack_propagate(False)
+        self._build_details(side)
+        self._build_launch(side)
+        self.refresh_list()
+
+    # ---------------- Aufbau ----------------
+    def _build_header(self):
+        top = ttk.Frame(self)
+        top.pack(fill="x", padx=28, pady=(22, 12))
+        left = ttk.Frame(top)
+        left.pack(side="left")
+        ttk.Label(left, text="Accounts", style="Title.TLabel").pack(anchor="w")
+        self.count = tk.StringVar()
+        ttk.Label(left, textvariable=self.count, style="BgMuted.TLabel").pack(anchor="w", pady=(2, 0))
+        right = ttk.Frame(top)
+        right.pack(side="right")
+        RButton(right, "▶ Alle starten", lambda: self.app.start_all(), "ghost").pack(side="left", padx=(0, 8))
+        RButton(right, "＋ Browser-Login", self.add_via_browser, "primary").pack(side="left")
+        RButton(right, "📥 Importieren", self.open_import, "ghost").pack(side="left", padx=8)
+        RButton(right, "Cookie", self.add_cookie, "ghost").pack(side="left")
+
+    def _build_stats(self):
+        row = ttk.Frame(self)
+        row.pack(fill="x", padx=28, pady=(0, 14))
+        self.stat_vars = {}
+        for key, label in (("total", "Gesamt"), ("ok", "Gültig"), ("expired", "Abgelaufen"), ("robux", "Robux gesamt")):
+            t = ttk.Frame(row, style="Card.TFrame", padding=(18, 12))
+            t.pack(side="left", fill="x", expand=True, padx=(0, 12))
+            ttk.Label(t, text=label, style="Muted.TLabel").pack(anchor="w")
+            v = tk.StringVar(value="–")
+            self.stat_vars[key] = v
+            ttk.Label(t, textvariable=v, style="Card.TLabel", font=FONT_BIG).pack(anchor="w")
+
+    def _build_toolbar(self):
+        bar = ttk.Frame(self)
+        bar.pack(fill="x", padx=28, pady=(0, 14))
+        self.search = tk.StringVar()
+        self.search.trace_add("write", lambda *_: self.refresh_list())
+        self.search_entry = ttk.Entry(bar, textvariable=self.search, width=26)
+        self.search_entry.pack(side="left")
+        self.filter = tk.StringVar(value="Alle")
+        self.cb = ttk.Combobox(bar, textvariable=self.filter, state="readonly", width=16)
+        self.cb.pack(side="left", padx=8)
+        self.cb.bind("<<ComboboxSelected>>", lambda e: self.refresh_list())
+        self.sort = tk.StringVar(value="Gruppe")
+        cs = ttk.Combobox(bar, textvariable=self.sort, values=list(SORTS), state="readonly", width=16)
+        cs.pack(side="left")
+        cs.bind("<<ComboboxSelected>>", lambda e: self.refresh_list())
+        RButton(bar, "⇅", self.flip_sort, "ghost", padx=10).pack(side="left", padx=(6, 0))
+        actions = ttk.Frame(bar)
+        actions.pack(side="right")
+        for text, cmd, kind in (("▶ Beitreten", self.join, "primary"), ("✔ Prüfen", self.check_selected, "ghost"),
+                                ("↻ Aktivität", self.refresh_presence, "ghost"), ("★ Favorit", self.toggle_fav, "ghost"),
+                                ("Entfernen", self.remove_selected, "danger")):
+            RButton(actions, text, cmd, kind).pack(side="left", padx=(8, 0))
+
+    def _build_details(self, side):
+        c = card(side)
+        c.pack(fill="x")
+        inner = tk.Frame(c, bg=P["card"], padx=18, pady=18)
+        inner.pack(fill="x")
+        self.av = Avatar(inner, "?", 88)
+        self.av.pack()
+        self.d_name = tk.Label(inner, bg=P["card"], fg=P["text"], font=FONT_H2, text="Kein Account gewählt")
+        self.d_name.pack(pady=(12, 0))
+        self.d_sub = tk.Label(inner, bg=P["card"], fg=P["muted"], font=FONT_S, text="")
+        self.d_sub.pack()
+        self.d_stats = tk.Label(inner, bg=P["card"], fg=P["text"], font=FONT, justify="left", anchor="w", text="")
+        self.d_stats.pack(fill="x", pady=(14, 0))
+
+    def _build_launch(self, side):
+        s = self.app.store.settings
+        c = card(side)
+        c.pack(fill="x", pady=(14, 0))
+        inner = tk.Frame(c, bg=P["card"], padx=18, pady=16)
+        inner.pack(fill="x")
+        tk.Label(inner, text="Spiel starten", bg=P["card"], fg=P["text"], font=FONT_H2).pack(anchor="w")
+        self.place = tk.StringVar(value=s["default_place_id"])
+        self.job = tk.StringVar(value=s["default_job_id"])
+        self.data = tk.StringVar(value=s.get("default_launch_data", ""))
+        for label, var in (("Place-ID", self.place), ("Job-ID / Private-Server-Link", self.job), ("Data (z. B. joinCode=abc)", self.data)):
+            tk.Label(inner, text=label, bg=P["card"], fg=P["muted"], font=FONT_S).pack(anchor="w", pady=(8, 2))
+            ttk.Entry(inner, textvariable=var).pack(fill="x")
+        pr = tk.Frame(inner, bg=P["card"])
+        pr.pack(fill="x", pady=(12, 0))
+        self.prof = tk.StringVar()
+        self.cb_prof = ttk.Combobox(pr, textvariable=self.prof, state="readonly")
+        self.cb_prof.pack(side="left", fill="x", expand=True)
+        self.cb_prof.bind("<<ComboboxSelected>>", self.load_profile)
+        RButton(pr, "💾", self.save_profile, "ghost", bg=P["card"], padx=10).pack(side="left", padx=(6, 0))
+        RButton(pr, "🗑", self.del_profile, "ghost", bg=P["card"], padx=10).pack(side="left", padx=(4, 0))
+        RButton(inner, "▶  Beitreten", self.join, "primary", bg=P["card"], pady=11).pack(fill="x", pady=(14, 0))
+        self._fill_profiles()
+
+    def _fill_profiles(self):
+        self.cb_prof["values"] = [p["name"] for p in self.app.store.lib["profiles"]]
+
+    def load_profile(self, _=None):
+        p = next((p for p in self.app.store.lib["profiles"] if p["name"] == self.prof.get()), None)
+        if p:
+            self.place.set(p["place"])
+            self.job.set(p.get("job", ""))
+            self.data.set(p.get("data", ""))
+
+    def save_profile(self):
+        name = simpledialog.askstring("Profil speichern", "Name des Start-Profils:", parent=self, initialvalue=self.prof.get())
+        if not name:
+            return
+        profs = self.app.store.lib["profiles"]
+        profs[:] = [p for p in profs if p["name"] != name]
+        profs.append({"name": name, "place": self.place.get().strip(), "job": self.job.get().strip(), "data": self.data.get().strip()})
+        self.app.store.save_library()
+        self._fill_profiles()
+        self.prof.set(name)
+        self.app.toast_msg(f"Profil „{name}“ gespeichert", "ok")
+
+    def del_profile(self):
+        profs = self.app.store.lib["profiles"]
+        profs[:] = [p for p in profs if p["name"] != self.prof.get()]
+        self.app.store.save_library()
+        self._fill_profiles()
+        self.prof.set("")
+
+    # ---------------- Liste ----------------
+    def selected(self):
+        return [a for k in self.cardgrid.selected_keys() if (a := self.app.store.find(int(k)))]
+
+    def flip_sort(self):
+        self.sort_rev = not self.sort_rev
+        self.refresh_list()
+
+    def refresh_list(self):
+        accs = self.app.store.accounts
+        self.cb["values"] = ["Alle", "★ Favoriten", "⚠ Abgelaufen"] + logic.groups_of(accs)
+        if self.filter.get() not in self.cb["values"]:
+            self.filter.set("Alle")
+        pres = self.app.presence
+        shown = [a for a in accs if logic.account_matches(a, self.search.get(), self.filter.get())]
+        items = []
+        for a in logic.sort_accounts(shown, SORTS.get(self.sort.get(), "username"), self.sort_rev, pres):
+            uid = a["user_id"]
+            p = pres.get(uid)
+            ingame = bool(p and p["type"] == 2)
+            act = ""
+            if p:
+                act = p["where"][:18] if ingame and p["where"] else p["label"]
+            g = a.get("group") or ""
+            prem = "Premium · " if a.get("premium") else ""
+            items.append({
+                "key": str(uid), "title": a["username"], "fav": bool(a.get("favorite")),
+                "sub": prem + (a.get("notes") or f"ID {uid}"),
+                "pill": g if g and g != "Default" else None,
+                "status": a.get("status"),
+                "big": ("R$ " + logic.fmt_num(a["robux"])) if a.get("robux") is not None else "R$ –",
+                "small": act or "–", "small_color": OK if ingame else None,
+            })
+        self.cardgrid.set_items(items)
+        for k in self.cardgrid.order:
+            if int(k) in self.avatars:
+                self.cardgrid.set_image(k, self.avatars[int(k)])
+        self._fetch_avatars([int(k) for k in self.cardgrid.order if int(k) not in self.avatars])
+        s = logic.account_stats(accs)
+        self.count.set(f"{s['total']} Account{'s' if s['total'] != 1 else ''}  •  {s['ok']} gültig  •  {s['expired']} abgelaufen")
+        self.stat_vars["total"].set(str(s["total"]))
+        self.stat_vars["ok"].set(str(s["ok"]))
+        self.stat_vars["expired"].set(str(s["expired"]))
+        self.stat_vars["robux"].set("R$ " + logic.fmt_num(s["robux"]))
+        self.show_details()
+        if hasattr(self.app, "show_side_stats"):
+            self.app.show_side_stats()
+
+    def _fetch_avatars(self, uids):
+        uids = [u for u in uids if u not in self._fetching][:100]
+        if not uids:
+            return
+        self._fetching.update(uids)
+
+        def done(res, err):
+            for uid, data in (res or {}).items():
+                try:
+                    self.avatars[uid] = tk.PhotoImage(data=base64.b64encode(data))
+                    self.cardgrid.set_image(str(uid), self.avatars[uid])
+                except tk.TclError:
+                    pass
+        self.app.bg(lambda: api.headshots_batch(uids, 48), done)
+
+    def show_details(self):
+        sel = self.selected()
+        if not sel:
+            self.av.set("?")
+            self.d_name.configure(text="Kein Account gewählt")
+            self.d_sub.configure(text="")
+            self.d_stats.configure(text="Klicke auf eine Karte.\nStrg oder Umschalt = mehrere auswählen.")
+            return
+        if len(sel) > 1:
+            self.av.set("+")
+            self.d_name.configure(text=f"{len(sel)} Accounts gewählt")
+            self.d_sub.configure(text="")
+            self.d_stats.configure(text=f"Robux gesamt: {logic.fmt_num(sum(a.get('robux') or 0 for a in sel))}\n"
+                                        "„Beitreten“ startet alle nacheinander.")
+            return
+        a = sel[0]
+        uid = a["user_id"]
+        self.av.set(a["username"], self.avatars_big.get(uid))
+        self.d_name.configure(text=a["username"])
+        self.d_sub.configure(text=f"@{a.get('display_name', a['username'])}  •  ID {uid}")
+        p = self.app.presence.get(uid)
+        st = {"ok": "gültig", "expired": "abgelaufen"}.get(a.get("status"), "ungeprüft")
+        lines = [f"Status: {st}", f"Robux: {logic.fmt_num(a.get('robux'))}   Premium: {'ja' if a.get('premium') else 'nein'}",
+                 f"Freunde: {logic.fmt_num(a.get('friends'))}", f"Aktivität: {p['label'] if p else '–'}",
+                 f"Gruppe: {a.get('group', '')}", f"Grafik-Preset: {a.get('gfx_preset') or 'global'}",
+                 f"Zuletzt: {logic.fmt_time(a.get('last_used'))}"]
+        if a.get("notes"):
+            lines.append("Notiz: " + a["notes"])
+        self.d_stats.configure(text="\n".join(lines))
+        if uid not in self.avatars_big:
+            def done(data, err):
+                if not data or err:
+                    return
+                self.avatars_big[uid] = tk.PhotoImage(data=base64.b64encode(data))
+                cur = self.selected()
+                if len(cur) == 1 and cur[0]["user_id"] == uid:
+                    self.av.set(a["username"], self.avatars_big[uid])
+            self.app.bg(lambda: api.headshot(uid, 150), done)
+
+    def _on_open(self, key):
+        act = self.app.store.settings.get("dblclick_action", "Beitreten")
+        if act == "Beitreten":
+            self.join()
+        elif act == "Profil öffnen":
+            a = self.app.store.find(int(key))
+            if a:
+                webbrowser.open(f"https://www.roblox.com/users/{a['user_id']}/profile")
+
+    # ---------------- Kontextmenü ----------------
+    def _popup(self, key, e):
+        self._ctx = self.app.store.find(int(key))
+        m = tk.Menu(self, tearoff=0)
+        style_menu(m)
+        m.add_command(label="▶  Beitreten", command=self.join)
+        m.add_command(label="Server dieses Accounts übernehmen", command=self.join_same_server)
+        m.add_separator()
+        m.add_command(label="★  Favorit umschalten", command=self.toggle_fav)
+        m.add_command(label="Stats aktualisieren", command=self.check_selected)
+        m.add_command(label="Profil im Browser öffnen", command=self.open_profile)
+        m.add_separator()
+        cp = tk.Menu(m, tearoff=0)
+        style_menu(cp)
+        cp.add_command(label="Cookie (sensibel!)", command=self.copy_cookie)
+        cp.add_command(label="Benutzername", command=lambda: self.app.copy_text(self._ctx["username"]))
+        cp.add_command(label="User-ID", command=lambda: self.app.copy_text(str(self._ctx["user_id"])))
+        cp.add_command(label="Profil-Link", command=lambda: self.app.copy_text(f"https://www.roblox.com/users/{self._ctx['user_id']}/profile"))
+        m.add_cascade(label="Kopieren", menu=cp)
+        gm = tk.Menu(m, tearoff=0)
+        style_menu(gm)
+        for g in logic.groups_of(self.app.store.accounts):
+            gm.add_command(label=g, command=lambda g=g: self.set_group(g))
+        gm.add_separator()
+        gm.add_command(label="Neue Gruppe…", command=self.set_group)
+        m.add_cascade(label="Gruppe", menu=gm)
+        m.add_command(label="Notiz bearbeiten…", command=self.edit_notes)
+        m.add_command(label="Grafik-Preset für Account…", command=self.set_gfx_preset)
+        m.add_command(label="FPS-Limit für Account…", command=self.set_account_fps)
+        m.add_separator()
+        m.add_command(label="Entfernen", command=self.remove_selected)
+        m.tk_popup(e.x_root, e.y_root)
+
+    # ---------------- Aktionen ----------------
+    def join(self):
+        self.app.launch_accounts(self.selected(), self.place.get().strip(), self.job.get().strip(), self.data.get().strip())
+
+    def join_same_server(self):
+        target = self._ctx
+        others = [a for a in self.selected() if a is not target]
+        if not target or not others:
+            return self.app.toast_msg("Markiere mehrere Accounts – der Rechtsklick-Account gibt den Server vor", "warn")
+
+        def done(res, err):
+            p = (res or {}).get(target["user_id"])
+            if err or not p or p["type"] != 2 or not p.get("job") or not p.get("place"):
+                return self.app.toast_msg(f"{target['username']} ist in keinem beitretbaren Spiel", "warn")
+            self.app.launch_accounts(others, str(p["place"]), p["job"], "", p.get("where", ""))
+        self.app.bg(lambda: api.presence(target["cookie"], [target["user_id"]]), done)
+
+    def toggle_fav(self):
+        for a in self.selected():
+            a["favorite"] = not a.get("favorite")
+        self.app.store.save()
+        self.refresh_list()
+
+    def open_profile(self):
+        a = self._ctx or (self.selected() or [None])[0]
+        if a:
+            webbrowser.open(f"https://www.roblox.com/users/{a['user_id']}/profile")
+
+    def copy_cookie(self):
+        a = self.selected()
+        if not a:
+            return
+        if self.app.store.settings.get("confirm_cookie_copy", True) and not messagebox.askyesno(
+                "Cookie kopieren", "Das Cookie in die Zwischenablage legen?\n\nWer es hat, kann sich als dieser Account anmelden."):
+            return
+        self.app.copy_text(a[0]["cookie"], secret=True)
+        self.app.toast_msg("Cookie kopiert – niemals weitergeben!", "warn")
+
+    def remove_selected(self):
+        accs = self.selected()
+        if not accs:
+            return
+        if self.app.store.settings["confirm_delete"] and not messagebox.askyesno("Entfernen", f"{len(accs)} Account(s) entfernen?"):
+            return
+        for a in accs:
+            self.app.store.remove(a["user_id"])
+        self.refresh_list()
+        self.app.toast_msg(f"{len(accs)} Account(s) entfernt", "ok")
+
+    def set_group(self, g=None):
+        accs = self.selected()
+        if accs and g is None:
+            g = simpledialog.askstring("Gruppe", "Gruppenname:", parent=self)
+        if accs and g:
+            for a in accs:
+                a["group"] = g
+            self.app.store.save()
+            self.refresh_list()
+
+    def edit_notes(self):
+        accs = self.selected()
+        if accs:
+            n = simpledialog.askstring("Notiz", "Notiz:", initialvalue=accs[0].get("notes", ""), parent=self)
+            if n is not None:
+                for a in accs:
+                    a["notes"] = n
+                self.app.store.save()
+                self.refresh_list()
+
+    def set_gfx_preset(self):
+        accs = self.selected()
+        if not accs:
+            return
+        user = list(self.app.store.settings["gfx"].get("user_presets", {}))
+        choice = ask_choice(self.app, "Grafik-Preset", "Preset für die gewählten Accounts:",
+                            ["(global – Einstellungen der Grafik-Seite)"] + list(flags.PRESETS) + user, accs[0].get("gfx_preset"))
+        if choice is None:
+            return
+        for a in accs:
+            if choice.startswith("(global"):
+                a.pop("gfx_preset", None)
+            else:
+                a["gfx_preset"] = choice
+        self.app.store.save()
+        self.show_details()
+
+    def set_account_fps(self):
+        accs = self.selected()
+        if not accs:
+            return
+        v = simpledialog.askstring("FPS-Limit", "FPS-Limit für diese Accounts\n(0 = unbegrenzt, leer = globale Einstellung):", parent=self)
+        if v is None:
+            return
+        for a in accs:
+            if v.strip() == "":
+                a.pop("fps", None)
+            elif v.strip().isdigit():
+                a["fps"] = int(v)
+        self.app.store.save()
+        self.show_details()
+
+    # ---------------- Pruefen / Aktivitaet ----------------
+    def check_selected(self):
+        self.check(self.selected() or list(self.app.store.accounts))
+
+    def check(self, accs, silent=False):
+        if not accs:
+            return
+        total, done_n = len(accs), [0]
+
+        def one(a):
+            api.refresh_account(a)
+            done_n[0] += 1
+            self.app.after(0, lambda n=done_n[0]: self.app.set_status(f"Prüfe Accounts… {n}/{total}"))
+
+        def work():
+            with ThreadPoolExecutor(3) as ex:
+                list(ex.map(one, accs))
+            self.app.store.save()
+            return [a["username"] for a in accs if a.get("status") == "expired"]
+
+        def done(bad, err):
+            self.refresh_list()
+            self.app.set_status("Bereit")
+            if err:
+                return self.app.toast_msg(str(err), "error")
+            if bad:
+                self.app.toast_msg(f"{len(bad)} abgelaufen: " + ", ".join(bad[:4]) + ("…" if len(bad) > 4 else ""), "warn", 6000)
+            elif not silent:
+                self.app.toast_msg(f"{total} Account(s) geprüft – alle gültig", "ok")
+        self.app.bg(work, done)
+
+    def refresh_presence(self):
+        valid = [a for a in self.app.store.accounts if a.get("status") != "expired"]
+        if not valid:
+            return
+        ids = [a["user_id"] for a in valid]
+
+        def done(res, err):
+            if err:
+                return self.app.toast_msg(f"Aktivität: {err}", "error")
+            self.app.presence = res
+            self.refresh_list()
+            self.app.toast_msg(f"{sum(1 for p in res.values() if p['type'] == 2)} Account(s) im Spiel", "ok")
+        self.app.bg(lambda: api.presence(valid[0]["cookie"], ids), done)
+
+    # ---------------- Hinzufuegen ----------------
+    def add_cookie(self):
+        raw = simpledialog.askstring("Cookie hinzufügen", ".ROBLOSECURITY-Cookie einfügen:", parent=self, show="*")
+        if not raw:
+            return
+        cookie = logic.extract_cookie(raw) or roblox.clean_cookie(raw)
+        self.app.set_status("Prüfe Cookie…")
+
+        def done(info, err):
+            self.app.set_status("Bereit")
+            if err:
+                return self.app.toast_msg(str(err), "error")
+            info["cookie"] = cookie
+            self.app.store.upsert(info)
+            self.refresh_list()
+            self.check([self.app.store.find(info["user_id"])], silent=True)
+            self.app.toast_msg(f"{info['username']} hinzugefügt", "ok")
+        self.app.bg(lambda: roblox.get_user(cookie), done)
+
+    def open_import(self, paths=None):
+        ImportDialog(self, paths)
+
+    def import_cookies_file(self):
+        self.open_import()
+
+    def add_via_browser(self):
+        self.app._cancel_flag = False
+        title = "Browser-Login" if browser.has_chromium() else "Chromium wird eingerichtet"
+        dlg = ProgressDialog(self.app, title, lambda: setattr(self.app, "_cancel_flag", True))
+
+        def progress(text, pct=None):
+            self.app.after(0, lambda: dlg.winfo_exists() and dlg.update_progress(text, pct))
+
+        def work():
+            cookie = browser.login_via_browser(cancel=lambda: self.app._cancel_flag, progress=progress)
+            progress("Prüfe Account…", None)
+            info = roblox.get_user(cookie)
+            info["cookie"] = cookie
+            return info
+
+        def done(info, err):
+            if dlg.winfo_exists():
+                dlg.destroy()
+            if err:
+                if str(err) != "Abgebrochen":
+                    messagebox.showerror("Browser-Login", str(err))
+                return
+            self.app.store.upsert(info)
+            self.refresh_list()
+            self.check([self.app.store.find(info["user_id"])], silent=True)
+            self.app.toast_msg(f"{info['username']} hinzugefügt", "ok")
+        self.app.bg(work, done)

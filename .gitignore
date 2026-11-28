@@ -1,0 +1,20 @@
+# Python / Build-Ausgabe
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+*.exe
+*.zip
+
+# Zugangsdaten und lokale Daten - NIEMALS ins Repo
+*.cookie
+*.dat
+*.ramb
+exported_cookies*.txt
+Settings.json
+Library.json
+backups/
+crash.txt
+*.log
+.env

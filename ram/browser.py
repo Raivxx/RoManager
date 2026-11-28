@@ -1,0 +1,248 @@
+"""Browser-Login: startet Chromium (eingebaut, wird einmalig geladen) mit frischem Profil.
+Der Nutzer loggt sich selbst ein, danach wird das .ROBLOSECURITY-Cookie ueber das
+Chrome DevTools Protocol gelesen. Das normale Browserprofil des Nutzers wird nie angefasst."""
+import json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.request, zipfile
+
+LOGIN_URL = "https://www.roblox.com/login"
+APPDIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "RobloxAccountManager")
+LOG_FILE = os.path.join(APPDIR, "log.txt")
+LOG_ENABLED = True
+SNAP = "https://storage.googleapis.com/chromium-browser-snapshots/Win_x64"
+CHROMIUM_DIR = os.path.join(APPDIR, "chromium")
+CHROMIUM_EXE = os.path.join(CHROMIUM_DIR, "chrome-win", "chrome.exe")
+
+
+class BrowserError(Exception):
+    pass
+
+
+class _LaunchFailed(Exception):
+    pass
+
+
+def log(msg: str):
+    if not LOG_ENABLED:
+        return
+    try:
+        os.makedirs(APPDIR, exist_ok=True)
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except OSError:
+        pass
+
+
+def has_chromium() -> bool:
+    return os.path.exists(CHROMIUM_EXE)
+
+
+def ensure_chromium(progress=lambda text, pct=None: None, cancel=lambda: False) -> str:
+    """Laedt Chromium einmalig herunter (mit Prozentanzeige) und gibt den Pfad zurueck."""
+    if has_chromium():
+        return CHROMIUM_EXE
+    if sys.platform != "win32":
+        raise BrowserError("Chromium-Download nur unter Windows.")
+    zpath = os.path.join(CHROMIUM_DIR, "chromium.zip")
+    try:
+        progress("Suche neueste Chromium-Version...", None)
+        rev = urllib.request.urlopen(f"{SNAP}/LAST_CHANGE", timeout=20).read().decode().strip()
+        log(f"Chromium-Revision {rev}")
+        os.makedirs(CHROMIUM_DIR, exist_ok=True)
+        resp = urllib.request.urlopen(f"{SNAP}/{rev}/chrome-win.zip", timeout=60)
+        total = int(resp.headers.get("Content-Length", 0))
+        done, last = 0, 0.0
+        with open(zpath, "wb") as f:
+            while True:
+                if cancel():
+                    raise BrowserError("Abgebrochen")
+                chunk = resp.read(256 * 1024)
+                if not chunk:
+                    break
+                f.write(chunk)
+                done += len(chunk)
+                if time.time() - last > 0.1:
+                    last = time.time()
+                    mb = done / 1048576
+                    if total:
+                        progress(f"Chromium wird heruntergeladen: {mb:.0f} / {total / 1048576:.0f} MB", done * 100 / total)
+                    else:
+                        progress(f"Chromium wird heruntergeladen: {mb:.0f} MB", None)
+        with zipfile.ZipFile(zpath) as z:
+            names = z.namelist()
+            for i, n in enumerate(names):
+                if cancel():
+                    raise BrowserError("Abgebrochen")
+                z.extract(n, CHROMIUM_DIR)
+                if i % 50 == 0:
+                    progress(f"Chromium wird installiert: {i * 100 // len(names)}%", i * 100 / len(names))
+        os.remove(zpath)
+        progress("Chromium installiert", 100)
+    except BrowserError:
+        shutil.rmtree(CHROMIUM_DIR, ignore_errors=True)
+        raise
+    except Exception as e:
+        log(f"Chromium-Download fehlgeschlagen: {e!r}")
+        shutil.rmtree(CHROMIUM_DIR, ignore_errors=True)
+        raise BrowserError(f"Chromium-Download fehlgeschlagen: {e}")
+    if not has_chromium():
+        raise BrowserError("chrome.exe nach dem Entpacken nicht gefunden.")
+    return CHROMIUM_EXE
+
+
+def system_browsers() -> list:
+    bases = [os.environ.get("PROGRAMFILES", r"C:\Program Files"),
+             os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"),
+             os.environ.get("LOCALAPPDATA", "")]
+    rel = [r"Microsoft\Edge\Application\msedge.exe",
+           r"Google\Chrome\Application\chrome.exe",
+           r"BraveSoftware\Brave-Browser\Application\brave.exe"]
+    found = [os.path.join(b, r) for r in rel for b in bases if b and os.path.exists(os.path.join(b, r))]
+    for name in ("msedge", "chrome", "chromium", "google-chrome", "brave"):
+        p = shutil.which(name)
+        if p and p not in found:
+            found.append(p)
+    return found
+
+
+def find_browser():
+    return CHROMIUM_EXE if has_chromium() else (system_browsers() or [None])[0]
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _cdp_tabs(port: int):
+    try:
+        return json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=3).read())
+    except Exception:
+        return None
+
+
+def _get_cookie(port: int):
+    import websocket  # websocket-client
+    for t in _cdp_tabs(port) or []:
+        ws_url = t.get("webSocketDebuggerUrl")
+        if t.get("type") != "page" or not ws_url:
+            continue
+        try:
+            ws = websocket.create_connection(ws_url, timeout=5, suppress_origin=True)
+            ws.send(json.dumps({"id": 1, "method": "Network.getCookies",
+                                "params": {"urls": ["https://www.roblox.com"]}}))
+            while True:
+                msg = json.loads(ws.recv())
+                if msg.get("id") == 1:
+                    break
+            ws.close()
+            for c in msg.get("result", {}).get("cookies", []):
+                if c["name"] == ".ROBLOSECURITY" and c["value"]:
+                    return c["value"]
+        except Exception as e:
+            log(f"CDP-Fehler: {e!r}")
+    return None
+
+
+def _navigate(port: int, url: str):
+    """Laesst den Tab ueber CDP die URL laden. Gibt errorText zurueck (None = ok)."""
+    import websocket
+    for t in _cdp_tabs(port) or []:
+        ws_url = t.get("webSocketDebuggerUrl")
+        if t.get("type") != "page" or not ws_url:
+            continue
+        try:
+            ws = websocket.create_connection(ws_url, timeout=30, suppress_origin=True)
+            ws.send(json.dumps({"id": 1, "method": "Page.navigate", "params": {"url": url}}))
+            while True:
+                msg = json.loads(ws.recv())
+                if msg.get("id") == 1:
+                    break
+            ws.close()
+            err = msg.get("result", {}).get("errorText") or (msg.get("error") or {}).get("message")
+            log(f"Page.navigate -> {err or 'ok'}")
+            return err
+        except Exception as e:
+            log(f"Navigate-Fehler: {e!r}")
+            return repr(e)
+    return "Kein Tab gefunden"
+
+
+def _try_login(exe, timeout, cancel, progress):
+    port = _free_port()
+    profile = tempfile.mkdtemp(prefix="ram_login_")
+    args = [exe, f"--remote-debugging-port={port}", f"--user-data-dir={profile}", "--no-first-run",
+            "--no-default-browser-check", "--remote-allow-origins=*", "--new-window", "--window-size=520,760",
+            "--disable-background-networking", "--disable-component-update", "--disable-sync",
+            "--disable-features=OptimizationGuideModelDownloading,Translate", "about:blank"]
+    log("Starte Browser: " + exe)
+    try:
+        proc = subprocess.Popen(args)
+    except OSError as e:
+        shutil.rmtree(profile, ignore_errors=True)
+        raise _LaunchFailed(f"{exe}: {e}")
+    try:
+        progress("Browser wird gestartet...", None)
+        start = time.time()
+        ready = False
+        while time.time() - start < 25 and not ready:
+            if cancel():
+                raise BrowserError("Abgebrochen")
+            if proc.poll() is not None:
+                raise _LaunchFailed(f"{exe} beendete sich sofort (Code {proc.returncode})")
+            ready = _cdp_tabs(port) is not None
+            time.sleep(0.5)
+        if not ready:
+            raise _LaunchFailed(f"{exe}: Debug-Port antwortet nicht")
+        progress("Roblox-Login wird geladen...", None)
+        err = None
+        for attempt in range(4):
+            if cancel():
+                raise BrowserError("Abgebrochen")
+            err = _navigate(port, LOGIN_URL)
+            if not err:
+                break
+            time.sleep(3)
+        if err:
+            raise BrowserError(f"Die Roblox-Login-Seite konnte nicht geladen werden: {err}\n"
+                               "Pruefe Internet, Firewall, VPN oder Proxy.\nDetails: " + LOG_FILE)
+        progress("Bitte im Browser bei Roblox einloggen...", None)
+        end = time.time() + timeout
+        while time.time() < end:
+            if cancel():
+                raise BrowserError("Abgebrochen")
+            if proc.poll() is not None:
+                raise BrowserError("Browser wurde vor dem Login geschlossen.")
+            c = _get_cookie(port)
+            if c:
+                log("Cookie erhalten")
+                return c
+            time.sleep(2)
+        raise BrowserError("Zeitueberschreitung beim Login.")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(5)
+            except Exception:
+                proc.kill()
+        time.sleep(0.5)
+        shutil.rmtree(profile, ignore_errors=True)
+
+
+def login_via_browser(timeout=300, cancel=lambda: False, progress=lambda text, pct=None: None) -> str:
+    candidates = []
+    try:
+        candidates.append(ensure_chromium(progress, cancel))
+    except BrowserError as e:
+        if str(e) == "Abgebrochen":
+            raise
+        log(f"Chromium nicht verfuegbar: {e}")
+    candidates += [p for p in system_browsers() if p not in candidates]
+    if not candidates:
+        raise BrowserError("Kein Browser gefunden und Chromium konnte nicht geladen werden.\nDetails: " + LOG_FILE)
+    for exe in candidates:
+        try:
+            return _try_login(exe, timeout, cancel, progress)
+        except _LaunchFailed as e:
+            log(f"Start fehlgeschlagen: {e}")
+    raise BrowserError("Der Browser konnte nicht gestartet werden.\nDetails in: " + LOG_FILE)
