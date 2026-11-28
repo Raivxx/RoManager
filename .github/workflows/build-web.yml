@@ -1,13 +1,15 @@
 name: Build Web-EXE (Test)
-# Baut die Weboberflaeche als Artefakt zum Testen (bei Push auf webui oder manuell).
-# Erstellt bewusst KEIN Release.
+# Baut die Weboberflaeche als Artefakt (Push auf webui oder manuell).
+# Nur ein Tag web-v* erstellt ein PRERELEASE mit der EXE. Prereleases liefert GitHub nicht als
+# "latest" aus, der Auto-Updater der Tk-Version sieht sie daher nicht.
 on:
   workflow_dispatch:
   push:
     branches: [webui]
+    tags: ['web-v*']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -35,3 +37,17 @@ jobs:
         with:
           name: RobloxAccountManagerWeb-test
           path: dist/web/
+
+      - name: Prerelease anlegen (nur bei Tag web-v*)
+        if: startsWith(github.ref, 'refs/tags/web-v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $hash = (Get-FileHash dist/web/RobloxAccountManagerWeb.exe -Algorithm SHA256).Hash.ToLower()
+          $notes = "Webansicht-Version (Vorabversion). Nicht getestet unter allen Windows-Systemen. Der Auto-Updater installiert sie nicht.`nSHA256: $hash"
+          gh release create $tag dist/web/RobloxAccountManagerWeb.exe --prerelease `
+            --title "RobloxAccountManager Web $tag" `
+            --notes $notes `
+            --target $env:GITHUB_SHA
