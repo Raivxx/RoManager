@@ -5,7 +5,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from . import api, browser, logic, rbxsettings, roblox
 from .storage import APPDIR, BACKUP_DIR, DEFAULT_SETTINGS, StorageError
 from .theme import BAD, FONT, FONT_B, FONT_BIG, FONT_S, OK, P, RButton
-from .widgets import CardGrid
+from .widgets import CardGrid, ScrollFrame
 
 
 def open_path(path):
@@ -267,10 +267,13 @@ class ToolsPage(Page):
     def __init__(self, app, parent):
         super().__init__(app, parent)
         self.header()
-        self.stats = ttk.Frame(self)
+        # Alles unter der Kopfzeile liegt in einem Scroll-Bereich, damit auch die unteren Kacheln erreichbar sind.
+        scroll = ScrollFrame(self, bg=P["bg"])
+        scroll.pack(fill="both", expand=True)
+        self.stats = ttk.Frame(scroll.body)
         self.stats.pack(fill="x", padx=28, pady=(0, 16))
-        grid = ttk.Frame(self)
-        grid.pack(fill="both", expand=True, padx=28, pady=(0, 22))
+        grid = ttk.Frame(scroll.body)
+        grid.pack(fill="x", padx=28, pady=(0, 22))
         for c in range(3):
             grid.columnconfigure(c, weight=1, uniform="tiles")
         tiles = [
