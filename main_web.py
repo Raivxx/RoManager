@@ -9,6 +9,22 @@ from ram.resources import resource_path
 from ram.storage import Store, StorageError
 
 
+class WebDialogs:
+    """Übersetzt die neutralen Dialogarten der Brücke in pywebview-Konstanten."""
+
+    def __init__(self, window):
+        self._w = window
+
+    def create_file_dialog(self, kind, allow_multiple=False, save_filename="", file_types=()):
+        import webview
+        const = {"folder": webview.FOLDER_DIALOG, "open": webview.OPEN_DIALOG, "save": webview.SAVE_DIALOG}[kind]
+        return self._w.create_file_dialog(const, allow_multiple=allow_multiple,
+                                          save_filename=save_filename, file_types=tuple(file_types))
+
+    def destroy(self):
+        self._w.destroy()
+
+
 def main():
     try:
         import webview
@@ -31,7 +47,7 @@ def main():
     window = webview.create_window(
         "Roblox Account Manager", resource_path("webui", "index.html"),
         js_api=bridge, width=1180, height=760, min_size=(980, 640), background_color="#090c11")
-    bridge.window = window
+    bridge.window = WebDialogs(window)
     webview.start(bridge.startup, debug=False)
     return 0
 

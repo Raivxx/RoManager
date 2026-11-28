@@ -1,0 +1,1119 @@
+"""Die übrigen Seiten: Spiele, Server, Verlauf, AFK-Modus, Grafik, Werkzeuge und Einstellungen."""
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea,
+                               QSlider, QSpinBox, QVBoxLayout, QWidget)
+
+from . import common
+from .common import ask_form, button, caption, confirm, hbox, num, wait_job
+from .dialogs import ImportDialog
+from .theme import MUTED, RED, TEAL
+
+
+# ---------- gemeinsame Bausteine ----------
+def page_header(title, subtitle, actions=()):
+    row = QHBoxLayout()
+    col = QVBoxLayout()
+    t = QLabel(title)
+    t.setProperty("role", "title")
+    s = QLabel(subtitle)
+    s.setProperty("role", "subtitle")
+    col.addWidget(t)
+    col.addWidget(s)
+    row.addLayout(col)
+    row.addStretch(1)
+    for a in actions:
+        row.addWidget(a)
+    return row
+
+
+def panel(parent=None):
+    f = QFrame(parent)
+    f.setProperty("role", "panel")
+    return f
+
+
+def scroll_page(inner: QWidget) -> QScrollArea:
+    sa = QScrollArea()
+    sa.setWidgetResizable(True)
+    sa.setFrameShape(QFrame.NoFrame)
+    sa.setWidget(inner)
+    return sa
+
+
+def card_list(on_join=None):
+    lst = QListWidget()
+    lst.setSelectionMode(QListWidget.SingleSelection)
+    lst.setSpacing(6)
+    lst.setWordWrap(True)
+    if on_join:
+        lst.itemDoubleClicked.connect(lambda _i: on_join())
+    return lst
+
+
+class BasePage(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.bridge = win.bridge
+        self.outer = QVBoxLayout(self)
+        self.outer.setContentsMargins(24, 22, 24, 18)
+        self.outer.setSpacing(14)
+
+    def show_page(self):
+        pass
+
+
+# ==================== Spiele ====================
+class GamesPage(BasePage):
+    def __init__(self, win):
+        super().__init__(win)
+        self.add_input = QLineEdit()
+        self.add_input.setPlaceholderText("Place-ID oder Spiel-Link")
+        self.add_input.setMaximumWidth(340)
+        self.add_btn = button("Spiel hinzufügen", "primary")
+        self.outer.addLayout(page_header("Spiele", "Deine Spiele-Bibliothek – ein Klick zum Starten",
+                                         [self.add_input, self.add_btn]))
+        bar = QHBoxLayout()
+        self.join = button("Beitreten", "primary")
+        self.servers = button("Server ansehen")
+        self.default = button("Als Standard")
+        self.refresh_btn = button("Aktualisieren")
+        self.remove = button("Entfernen", "danger")
+        self.hint = QLabel("")
+        self.hint.setProperty("role", "muted")
+        for b in (self.join, self.servers, self.default, self.refresh_btn, self.remove):
+            bar.addWidget(b)
+        bar.addSpacing(8)
+        bar.addWidget(self.hint)
+        bar.addStretch(1)
+        self.outer.addLayout(bar)
+        self.list = card_list(self.join_game)
+        self.outer.addWidget(self.list, 1)
+        self.empty = QLabel("")
+        self.empty.setAlignment(Qt.AlignCenter)
+        self.empty.setProperty("role", "muted")
+        self.outer.addWidget(self.empty)
+        self.add_btn.clicked.connect(self.add_game)
+        self.add_input.returnPressed.connect(self.add_game)
+        self.join.clicked.connect(self.join_game)
+        self.servers.clicked.connect(self.open_servers)
+        self.default.clicked.connect(self.set_default)
+        self.refresh_btn.clicked.connect(self.refresh_games)
+        self.remove.clicked.connect(self.remove_game)
+        self.list.itemSelectionChanged.connect(self.update_hint)
+        self.games = []
+
+    def show_page(self):
+        res = self.bridge.games_list()
+        self.games = res.get("games", [])
+        self.list.clear()
+        for g in self.games:
+            item = QListWidgetItem(f"{g['name']}\nPlace {g['place']}\n{num(g['playing'])} aktiv · {num(g['visits'])} Besuche")
+            item.setData(Qt.UserRole, g["place"])
+            self.list.addItem(item)
+        self.empty.setText("" if self.games else "Noch keine Spiele – gib oben eine Place-ID oder einen Spiel-Link ein.")
+        self.update_hint()
+
+    def selected_place(self):
+        items = self.list.selectedItems()
+        return items[0].data(Qt.UserRole) if items else ""
+
+    def update_hint(self):
+        n = len(self.win.accounts.selected_uids())
+        self.hint.setText(f"{n} Account(s) gewählt – sie starten das Spiel" if n
+                          else "Wähle erst Accounts auf der Konten-Seite aus.")
+
+    def join_game(self):
+        place = self.selected_place()
+        if not place:
+            return self.win.toast("Bitte zuerst ein Spiel wählen", "warn")
+        name = next((g["name"] for g in self.games if g["place"] == place), "")
+        self.win.start_accounts(self.win.accounts.selected_uids(), place, "", "", name)
+
+    def open_servers(self):
+        place = self.selected_place()
+        if not place:
+            return self.win.toast("Bitte zuerst ein Spiel wählen", "warn")
+        self.win.pages["servers"].place.setText(place)
+        self.win.goto("servers")
+        self.win.pages["servers"].load(False)
+
+    def set_default(self):
+        place = self.selected_place()
+        if not place:
+            return self.win.toast("Bitte zuerst ein Spiel wählen", "warn")
+        self.bridge.games_default(place)
+        self.win.accounts.place.setText(place)
+        self.win.toast("Als Standard-Place gesetzt")
+
+    def add_game(self):
+        res = self.bridge.games_add(self.add_input.text())
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Hinzufügen nicht möglich"), "error")
+        self.add_input.clear()
+        self.win.toast(f"{res.get('name', 'Spiel')} hinzugefügt")
+        self.show_page()
+
+    def refresh_games(self):
+        res = self.bridge.games_refresh()
+        st = wait_job(self, self.bridge, res["job"], "Spiele aktualisieren")
+        done = st.get("status") == "done"
+        self.win.toast("Spiele aktualisiert" if done else (st.get("error") or "Abgebrochen"), "ok" if done else "warn")
+        self.show_page()
+
+    def remove_game(self):
+        place = self.selected_place()
+        if not place:
+            return self.win.toast("Bitte zuerst ein Spiel wählen", "warn")
+        if not confirm(self, "Spiel entfernen", "Das Spiel aus der Liste nehmen?", "Entfernen"):
+            return
+        self.bridge.games_remove(place)
+        self.show_page()
+
+
+# ==================== Server ====================
+class ServersPage(BasePage):
+    def __init__(self, win):
+        super().__init__(win)
+        self.outer.addLayout(page_header("Server", "Öffentliche Server eines Spiels ansehen und gezielt beitreten"))
+        bar = QHBoxLayout()
+        bar.setSpacing(8)
+        self.place = QLineEdit()
+        self.place.setPlaceholderText("Place-ID")
+        self.place.setFixedWidth(200)
+        self.order = QComboBox()
+        self.order.addItems(["Meiste Spieler", "Wenigste Spieler"])
+        self.load_btn = button("Laden", "primary")
+        self.more = button("Mehr laden")
+        self.smallest = button("Kleinster Server")
+        self.join_btn = button("Beitreten", "primary")
+        for w in (self.place, self.order, self.load_btn, self.more, self.smallest, self.join_btn):
+            bar.addWidget(w)
+        bar.addStretch(1)
+        self.outer.addLayout(bar)
+        self.info = QLabel("")
+        self.info.setProperty("role", "muted")
+        self.outer.addWidget(self.info)
+        self.list = card_list(self.join)
+        self.outer.addWidget(self.list, 1)
+        self.empty = QLabel("Noch keine Server geladen – Place-ID eingeben und „Laden“ drücken.")
+        self.empty.setAlignment(Qt.AlignCenter)
+        self.empty.setProperty("role", "muted")
+        self.outer.addWidget(self.empty)
+        self.load_btn.clicked.connect(lambda: self.load(False))
+        self.more.clicked.connect(lambda: self.load(True))
+        self.place.returnPressed.connect(lambda: self.load(False))
+        self.smallest.clicked.connect(self.pick_smallest)
+        self.join_btn.clicked.connect(self.join)
+        self.rows = []
+        self.more_ok = False
+
+    def show_page(self):
+        if not self.place.text():
+            self.place.setText(self.win.accounts.place.text())
+
+    def load(self, more):
+        place = self.place.text().strip()
+        if not place:
+            return self.win.toast("Bitte eine Place-ID eingeben", "warn")
+        res = self.bridge.servers_load(place, self.order.currentText(), more)
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Laden nicht möglich"), "error")
+        self.rows = res.get("servers", [])
+        self.more_ok = bool(res.get("more"))
+        self.info.setText(res.get("info", ""))
+        self.more.setEnabled(self.more_ok)
+        self.list.clear()
+        for s in self.rows:
+            label = "voll" if s.get("full") else "frei"
+            item = QListWidgetItem(f"{s.get('title', 'Server')}\nPing {s.get('ping', '–')} ms · FPS {s.get('fps', '–')} · "
+                                   f"{s.get('playing', 0)}/{s.get('max', 0)} Spieler · {label}")
+            item.setData(Qt.UserRole, s.get("id"))
+            if s.get("full"):
+                item.setForeground(QColor(RED))
+            self.list.addItem(item)
+        self.empty.setVisible(not self.rows)
+
+    def pick_smallest(self):
+        res = self.bridge.servers_pick_smallest()
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Kein Server gefunden"), "warn")
+        self.win.start_accounts(self.win.accounts.selected_uids(), self.place.text().strip(), res["id"], "", "")
+
+    def join(self):
+        items = self.list.selectedItems()
+        if not items:
+            return self.win.toast("Bitte zuerst einen Server wählen", "warn")
+        self.win.start_accounts(self.win.accounts.selected_uids(), self.place.text().strip(),
+                                items[0].data(Qt.UserRole), "", "")
+
+
+# ==================== Verlauf ====================
+class HistoryPage(BasePage):
+    def __init__(self, win):
+        super().__init__(win)
+        self.again = button("Erneut starten", "primary")
+        self.clear_btn = button("Leeren", "danger")
+        self.outer.addLayout(page_header("Verlauf", "Zuletzt gestartete Spiele – erneut starten mit einem Klick",
+                                         [self.clear_btn, self.again]))
+        self.list = card_list(self.start_again)
+        self.outer.addWidget(self.list, 1)
+        self.empty = QLabel("Noch keine Starts im Verlauf – gestartete Spiele erscheinen hier.")
+        self.empty.setAlignment(Qt.AlignCenter)
+        self.empty.setProperty("role", "muted")
+        self.outer.addWidget(self.empty)
+        self.again.clicked.connect(self.start_again)
+        self.clear_btn.clicked.connect(self.clear)
+
+    def show_page(self):
+        res = self.bridge.history_list()
+        self.list.clear()
+        for h in res.get("items", []):
+            item = QListWidgetItem(f"{h.get('name', '')}   ·   {h.get('time', '')}\n"
+                                   f"{', '.join(h.get('users', [])) or '–'}   ·   Job {h.get('job') or '–'}")
+            item.setData(Qt.UserRole, h.get("index"))
+            self.list.addItem(item)
+        self.empty.setVisible(self.list.count() == 0)
+
+    def start_again(self):
+        items = self.list.selectedItems()
+        if not items:
+            return self.win.toast("Bitte zuerst einen Eintrag wählen", "warn")
+        res = self.bridge.history_resolve(items[0].data(Qt.UserRole))
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Eintrag nicht mehr gültig"), "warn")
+        self.win.start_accounts(res.get("uids", []), res.get("place", ""), res.get("job", ""), "", res.get("name", ""))
+
+    def clear(self):
+        if not confirm(self, "Verlauf", "Verlauf wirklich leeren?", "Leeren"):
+            return
+        self.bridge.history_clear()
+        self.win.toast("Verlauf geleert")
+        self.show_page()
+
+
+# ==================== AFK-Modus ====================
+class StatCard(QFrame):
+    def __init__(self, label):
+        super().__init__()
+        self.setProperty("role", "statCard")
+        col = QVBoxLayout(self)
+        col.setContentsMargins(14, 12, 14, 12)
+        self.small = QLabel(label)
+        self.small.setProperty("role", "small")
+        self.value = QLabel("–")
+        self.value.setProperty("role", "stat")
+        col.addWidget(self.small)
+        col.addWidget(self.value)
+
+
+class AfkPage(BasePage):
+    def __init__(self, win):
+        super().__init__(win)
+        self.toggle = button("AFK starten", "primary")
+        self.outer.addLayout(page_header("AFK-Modus", "Hält alle Roblox-Fenster mit einer harmlosen Taste in Bewegung"))
+        hero = panel()
+        hrow = QHBoxLayout(hero)
+        hrow.setContentsMargins(20, 18, 20, 18)
+        self.dot = QLabel("●")
+        self.dot.setStyleSheet(f"color: {MUTED}; font-size: 20px;")
+        self.state = QLabel("Gestoppt")
+        self.state.setProperty("role", "h2")
+        self.cfg = QLabel("")
+        self.cfg.setProperty("role", "muted")
+        text = QVBoxLayout()
+        text.addWidget(self.state)
+        text.addWidget(self.cfg)
+        hrow.addWidget(self.dot)
+        hrow.addLayout(text, 1)
+        hrow.addWidget(self.toggle)
+        self.outer.addWidget(hero)
+        cards = QGridLayout()
+        cards.setSpacing(10)
+        self.c_windows = StatCard("ROBLOX-FENSTER")
+        self.c_count = StatCard("DRÜCKE GESAMT")
+        self.c_last = StatCard("LETZTER DRUCK")
+        self.c_next = StatCard("NÄCHSTER DRUCK")
+        for i, c in enumerate((self.c_windows, self.c_count, self.c_last, self.c_next)):
+            cards.addWidget(c, 0, i)
+        self.outer.addLayout(cards)
+        quick = panel()
+        qcol = QVBoxLayout(quick)
+        qcol.setContentsMargins(20, 16, 20, 16)
+        qcol.addWidget(caption("Schnellaktionen", "h2"))
+        qrow = QHBoxLayout()
+        self.start_all = button("Alle Accounts starten", "primary")
+        self.start_afk = button("Alle starten + AFK", "primary")
+        self.press = button("Jetzt einmal drücken")
+        for b in (self.start_all, self.start_afk, self.press):
+            qrow.addWidget(b)
+        qrow.addStretch(1)
+        qcol.addLayout(qrow)
+        hint = QLabel("„Alle starten“ nimmt Place-ID, Job-ID und Data aus dem Startbereich auf der Konten-Seite.")
+        hint.setProperty("role", "muted")
+        qcol.addWidget(hint)
+        self.outer.addWidget(quick)
+        info = panel()
+        icol = QVBoxLayout(info)
+        icol.setContentsMargins(20, 16, 20, 16)
+        icol.addWidget(caption("Wichtig zu wissen", "h2"))
+        for line in ("Der Modus drückt eine Taste in jedem Roblox-Fenster. Ob Roblox dadurch den Leerlauf zurücksetzt, hängt vom Spiel ab.",
+                     "„Hintergrund“ wechselt den Fokus nicht. „Vordergrund“ holt jedes Fenster kurz nach vorne.",
+                     "Automatisierung ist in manchen Spielen nach den Roblox-Regeln nicht erlaubt. Nutze den Modus nur, wo er erlaubt ist, auf eigenes Risiko.",
+                     "Nur Windows."):
+            lbl = QLabel("•  " + line)
+            lbl.setWordWrap(True)
+            lbl.setProperty("role", "muted")
+            icol.addWidget(lbl)
+        self.outer.addWidget(info)
+        self.outer.addStretch(1)
+        self.toggle.clicked.connect(self.toggle_afk)
+        self.press.clicked.connect(self.press_now)
+        self.start_all.clicked.connect(lambda: self.start(False))
+        self.start_afk.clicked.connect(lambda: self.start(True))
+
+    def show_page(self):
+        self.render(self.bridge.afk_state())
+
+    def render(self, st):
+        if not st:
+            return
+        on = bool(st.get("running"))
+        self.dot.setStyleSheet(f"color: {TEAL if on else MUTED}; font-size: 20px;")
+        self.state.setText("Läuft" if on else "Gestoppt")
+        self.toggle.setText("AFK stoppen" if on else "AFK starten")
+        self.toggle.setObjectName("danger" if on else "primary")
+        self.toggle.style().unpolish(self.toggle)
+        self.toggle.style().polish(self.toggle)
+        c = st.get("cfg", {})
+        self.cfg.setText(f"Taste {c.get('key', '')}, Modus {c.get('mode', '')} – zufällig alle {c.get('min', '')} bis {c.get('max', '')} Min.")
+        self.c_windows.value.setText(str(st.get("windows", 0)))
+        self.c_count.value.setText(str(st.get("count", 0)))
+        self.c_last.value.setText(st.get("last") or "–")
+        self.c_next.value.setText(common.clock(st.get("next_in")) if on and st.get("next_in") is not None else "–")
+
+    def toggle_afk(self):
+        st = self.bridge.afk_state()
+        res = self.bridge.afk_set(not st.get("running"))
+        if not res.get("ok"):
+            self.win.toast(res.get("error", "AFK nicht möglich"), "warn")
+        else:
+            self.win.toast("AFK-Modus aus" if st.get("running") else "AFK-Modus aktiv")
+        self.show_page()
+
+    def press_now(self):
+        res = self.bridge.afk_press()
+        if res.get("ok"):
+            self.win.toast(f"Taste an {res.get('windows', 0)} Roblox-Fenster gesendet")
+        else:
+            self.win.toast(res.get("error", "Kein Fenster"), "warn")
+        self.show_page()
+
+    def start(self, with_afk):
+        accs = self.win.accounts
+        uids = [a["user_id"] for a in accs.rows if a.get("live") != "expired"]
+        if not uids:
+            return self.win.toast("Keine gültigen Accounts – erst prüfen oder importieren", "warn")
+        self.win.start_accounts(uids)
+        if with_afk:
+            res = self.bridge.afk_set(True)
+            if not res.get("ok"):
+                self.win.toast(res.get("error", "AFK nicht möglich"), "warn")
+        self.show_page()
+
+
+# ==================== Grafik ====================
+class GraphicsPage(BasePage):
+    def __init__(self, win):
+        super().__init__(win)
+        self.ctrl = {}           # id -> (Schalter, Steuerelement)
+        self.catalog = {}
+        self.save_btn = button("Speichern")
+        self.apply_btn = button("Jetzt anwenden", "primary")
+        self.outer.addLayout(page_header("Grafik & Leistung", "Client-Flags, Presets und Roblox-Optionen – wirken beim nächsten Start",
+                                         [self.save_btn, self.apply_btn]))
+        self.top = panel()
+        tcol = QVBoxLayout(self.top)
+        tcol.setContentsMargins(18, 16, 18, 16)
+        line = QHBoxLayout()
+        self.enabled = QCheckBox("Flags vor jedem Start automatisch anwenden")
+        self.status = QLabel("")
+        self.status.setProperty("role", "muted")
+        line.addWidget(self.enabled)
+        line.addWidget(self.status)
+        line.addStretch(1)
+        tcol.addLayout(line)
+        self.presets_row = QHBoxLayout()
+        self.presets_row.setSpacing(6)
+        tcol.addLayout(self.presets_row)
+        user = QHBoxLayout()
+        self.user_select = QComboBox()
+        self.user_select.setMinimumWidth(200)
+        self.user_load = button("Laden")
+        self.user_save = button("Aktuelle Auswahl speichern…")
+        self.user_del = button("Löschen")
+        self.reset = button("Alle Flags entfernen", "danger")
+        for w in (QLabel("Eigene Presets"), self.user_select, self.user_load, self.user_save, self.user_del):
+            user.addWidget(w)
+        user.addStretch(1)
+        user.addWidget(self.reset)
+        tcol.addLayout(user)
+        self.outer.addWidget(self.top)
+        self.groups_grid = QGridLayout()
+        self.groups_grid.setSpacing(14)
+        self.outer.addLayout(self.groups_grid)
+        self.options = panel()
+        self.options_col = QVBoxLayout(self.options)
+        self.options_col.setContentsMargins(18, 16, 18, 16)
+        self.outer.addWidget(self.options)
+        custom = panel()
+        ccol = QVBoxLayout(custom)
+        ccol.setContentsMargins(18, 16, 18, 16)
+        ccol.addWidget(caption("Eigene Flags (JSON)", "h2"))
+        self.custom = QPlainTextEdit()
+        self.custom.setObjectName("json")
+        self.custom.setFixedHeight(130)
+        ccol.addWidget(self.custom)
+        crow = QHBoxLayout()
+        self.check_btn = button("Prüfen")
+        self.load_file = button("Aus Datei laden…")
+        self.read_current = button("Aktuelle Roblox-Datei einlesen")
+        for b in (self.check_btn, self.load_file, self.read_current):
+            crow.addWidget(b)
+        crow.addStretch(1)
+        ccol.addLayout(crow)
+        self.outer.addWidget(custom)
+        self.outer.addStretch(1)
+        self.save_btn.clicked.connect(lambda: self.save(False))
+        self.apply_btn.clicked.connect(lambda: self.save(True))
+        self.user_load.clicked.connect(self.load_user)
+        self.user_save.clicked.connect(self.save_user)
+        self.user_del.clicked.connect(self.delete_user)
+        self.reset.clicked.connect(self.reset_flags)
+        self.check_btn.clicked.connect(self.check_json)
+        self.load_file.clicked.connect(self.load_json_file)
+        self.read_current.clicked.connect(self.read_roblox)
+        self.loaded = False
+
+    # ---------- Aufbau aus dem Katalog ----------
+    def show_page(self):
+        st = self.bridge.gfx_state()
+        self.catalog = {e["id"]: e for e in st["catalog"]}
+        self.enabled.setChecked(bool(st.get("enabled")))
+        self.status.setText(f"{len(st.get('active', {}))} Flags aktiv · {st.get('versions', 0)} Roblox-Version(en) gefunden")
+        self.custom.setPlainText(st.get("custom") or "")
+        self.rebuild_presets(st.get("presets", []))
+        self.rebuild_user_presets(st.get("user_presets", []))
+        self.rebuild_groups(st)
+        self.rebuild_options(st)
+        self.apply_active(st.get("active", {}))
+
+    def rebuild_presets(self, presets):
+        _clear_row(self.presets_row)
+        self.presets_row.addWidget(QLabel("Presets"))
+        self.preset_buttons = []
+        for p in presets:
+            b = button(p)
+            b.setObjectName("chip")
+            b.clicked.connect(lambda _c=False, name=p: self.load_preset(name))
+            self.presets_row.addWidget(b)
+        self.presets_row.addStretch(1)
+
+    def rebuild_user_presets(self, names):
+        self.user_select.blockSignals(True)
+        self.user_select.clear()
+        self.user_select.addItem("– keins –", "")
+        for n in names:
+            self.user_select.addItem(n, n)
+        self.user_select.blockSignals(False)
+
+    def rebuild_groups(self, st):
+        while self.groups_grid.count():
+            _dispose_item(self.groups_grid.takeAt(0))
+        self.ctrl = {}
+        groups = st.get("groups", [])
+        for i, g in enumerate(groups):
+            box = panel()
+            col = QVBoxLayout(box)
+            col.setContentsMargins(18, 16, 18, 16)
+            col.setSpacing(12)
+            col.addWidget(caption(g, "h2"))
+            for e in [x for x in st["catalog"] if x["group"] == g]:
+                col.addLayout(self.flag_row(e))
+            self.groups_grid.addWidget(box, i // 2, i % 2)
+
+    def flag_row(self, e):
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        check = QCheckBox(e["label"])
+        check.setToolTip(e.get("desc", ""))
+        desc = QLabel(e.get("desc", ""))
+        desc.setProperty("role", "small")
+        desc.setWordWrap(True)
+        text = QVBoxLayout()
+        text.addWidget(check)
+        text.addWidget(desc)
+        row.addLayout(text, 1)
+        control = None
+        if e["type"] == "int":
+            control = QSpinBox()
+            lo, hi = e.get("range", [0, 100000])
+            control.setRange(lo, hi)
+            control.setValue(int(e.get("default") or 0))
+            control.setFixedWidth(110)
+        elif e["type"] == "choice":
+            control = QComboBox()
+            for label, value in e.get("choices", []):
+                control.addItem(label, value)
+            control.setFixedWidth(160)
+        if control is not None:
+            control.setEnabled(False)
+            check.toggled.connect(control.setEnabled)
+            row.addWidget(control)
+        self.ctrl[e["id"]] = (check, control, e)
+        return row
+
+    def rebuild_options(self, st):
+        o = st.get("options", {})
+        self.quality_labels = st.get("quality_labels", [])
+        _clear_layout(self.options_col)
+        self.options_col.addWidget(caption("Roblox-Optionen", "h2"))
+        self.opt_apply = QCheckBox("Beim Start anwenden – schreibt die Optionen unten in Roblox' Einstellungsdatei")
+        self.opt_apply.setChecked(bool(o.get("apply_settings")))
+        self.opt_full = QCheckBox("Vollbild")
+        self.opt_full.setChecked(bool(o.get("fullscreen")))
+        self.opt_quality = QComboBox()
+        for i, label in enumerate(self.quality_labels):
+            self.opt_quality.addItem(label, i)
+        self.opt_quality.setCurrentIndex(max(0, int(o.get("quality") or 0)))
+        self.opt_volume = QSlider(Qt.Horizontal)
+        self.opt_volume.setRange(0, 100)
+        self.opt_volume.setValue(int(o.get("volume") or 0))
+        self.volume_lbl = QLabel(f"{self.opt_volume.value()} %")
+        self.opt_volume.valueChanged.connect(lambda v: self.volume_lbl.setText(f"{v} %"))
+        self.opt_mouse = QDoubleSpinBox()
+        self.opt_mouse.setRange(0.0, 10.0)
+        self.opt_mouse.setSingleStep(0.1)
+        try:
+            self.opt_mouse.setValue(float(o.get("mouse") or 0))
+        except (TypeError, ValueError):
+            self.opt_mouse.setValue(0.0)
+        self.opt_fps = QSpinBox()
+        self.opt_fps.setRange(0, 1000)
+        try:
+            self.opt_fps.setValue(int(o.get("fps_cap") or 0))
+        except (TypeError, ValueError):
+            self.opt_fps.setValue(0)
+        rows = [("Optionen", self.opt_apply), ("Vollbild", self.opt_full), ("Qualitätsstufe", self.opt_quality),
+                ("Lautstärke", hbox(self.opt_volume, self.volume_lbl)),
+                ("Maus-Empfindlichkeit (0 = unverändert)", self.opt_mouse),
+                ("Klassisches FPS-Limit (0 = unbegrenzt)", self.opt_fps)]
+        for label, widget in rows:
+            if isinstance(widget, QCheckBox):
+                self.options_col.addWidget(widget)
+                continue
+            r = QHBoxLayout()
+            r.addWidget(QLabel(label), 1)
+            if isinstance(widget, QWidget):
+                r.addWidget(widget)
+            else:
+                r.addLayout(widget)
+            self.options_col.addLayout(r)
+        hint = QLabel("Wirkt nur, wenn die Option in Roblox' Einstellungsdatei vorhanden ist.")
+        hint.setProperty("role", "muted")
+        self.options_col.addWidget(hint)
+
+    def apply_active(self, active):
+        for fid, (check, control, e) in self.ctrl.items():
+            on = fid in active
+            check.blockSignals(True)
+            check.setChecked(on)
+            check.blockSignals(False)
+            if control is None:
+                continue
+            value = active[fid] if on else e.get("default")
+            control.blockSignals(True)
+            if e["type"] == "int":
+                control.setValue(int(value or 0))
+            else:
+                idx = control.findData(value)
+                control.setCurrentIndex(max(0, idx))
+            control.setEnabled(on)
+            control.blockSignals(False)
+        self.status.setText(f"{len(active)} Flags aktiv")
+
+    # ---------- Daten aus der Oberfläche ----------
+    def collect(self):
+        active = {}
+        for fid, (check, control, e) in self.ctrl.items():
+            if not check.isChecked():
+                continue
+            if e["type"] == "bool":
+                active[fid] = True
+            elif e["type"] == "int":
+                active[fid] = int(control.value())
+            else:
+                active[fid] = control.currentData()
+        options = {
+            "apply_settings": self.opt_apply.isChecked(), "fullscreen": self.opt_full.isChecked(),
+            "quality": self.opt_quality.currentData(), "volume": self.opt_volume.value(),
+            "mouse": f"{float(self.opt_mouse.value()):.1f}", "fps_cap": str(int(self.opt_fps.value())),
+        }
+        return {"enabled": self.enabled.isChecked(), "active": active, "custom": self.custom.toPlainText(),
+                "options": options}
+
+    # ---------- Aktionen ----------
+    def save(self, apply_now):
+        payload = self.collect()
+        if apply_now:
+            res = self.bridge.gfx_apply(payload)
+            if not res.get("ok"):
+                return self.win.toast(res.get("error", "Anwenden nicht möglich"), "error")
+            if res.get("warning"):
+                return self.win.toast(res["warning"], "warn", 6000)
+            self.win.toast(f"{res.get('count', 0)} Flags in {res.get('versions', 0)} Roblox-Version(en) geschrieben – "
+                           "gilt ab dem nächsten Start", "ok", 5000)
+        else:
+            res = self.bridge.gfx_save(payload)
+            if not res.get("ok"):
+                return self.win.toast(res.get("error", "Speichern nicht möglich"), "error")
+            self.win.toast("Grafik-Einstellungen gespeichert")
+        self.show_page()
+
+    def load_preset(self, name):
+        res = self.bridge.gfx_preset_values(name)
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Preset nicht gefunden"), "error")
+        self.apply_active(res.get("active", {}))
+        self.win.toast("Preset geladen – „Speichern“ oder „Jetzt anwenden“ nicht vergessen", "info", 5000)
+
+    def load_user(self):
+        name = self.user_select.currentData()
+        if not name:
+            return self.win.toast("Bitte zuerst ein Preset wählen", "warn")
+        self.load_preset(name)
+
+    def save_user(self):
+        vals = ask_form(self, "Preset speichern", "Die aktuelle Auswahl unter diesem Namen speichern.",
+                        [{"name": "name", "label": "Name des Presets", "required": True}])
+        if vals is None:
+            return
+        res = self.bridge.gfx_preset_save(vals["name"], self.collect()["active"])
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Speichern nicht möglich"), "error")
+        self.win.toast(f"Preset „{vals['name'].strip()}“ gespeichert")
+        self.show_page()
+        idx = self.user_select.findData(vals["name"].strip())
+        if idx >= 0:
+            self.user_select.setCurrentIndex(idx)
+
+    def delete_user(self):
+        name = self.user_select.currentData()
+        if not name:
+            return self.win.toast("Bitte zuerst ein Preset wählen", "warn")
+        if not confirm(self, "Preset löschen", f"Preset „{name}“ löschen?", "Löschen"):
+            return
+        self.bridge.gfx_preset_delete(name)
+        self.show_page()
+
+    def reset_flags(self):
+        if not confirm(self, "Flags entfernen", "Alle vom Manager gesetzten Flags aus Roblox entfernen "
+                       "und alle Schalter ausschalten?", "Entfernen"):
+            return
+        self.bridge.gfx_reset()
+        self.custom.clear()
+        self.win.toast("Alle Flags entfernt")
+        self.show_page()
+
+    def check_json(self):
+        res = self.bridge.gfx_check(self.custom.toPlainText())
+        if res.get("ok"):
+            self.win.toast(f"JSON gültig – {res.get('count', 0)} eigene Flag(s)")
+        else:
+            self.win.toast(res.get("error", "Ungültiges JSON"), "error", 6000)
+
+    def load_json_file(self):
+        path = self.win.pick_path("open", ["JSON (*.json)", "Alle Dateien (*.*)"])
+        if not path:
+            return
+        text = self.bridge.read_text(path)
+        if not text.get("ok"):
+            return self.win.toast(text.get("error", "Lesen nicht möglich"), "error")
+        self.custom.setPlainText(text["text"])
+        self.check_json()
+
+    def read_roblox(self):
+        res = self.bridge.gfx_read_current()
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Nicht möglich"), "warn")
+        self.custom.setPlainText(res.get("text", ""))
+
+
+def _dispose_item(item):
+    if item is None:
+        return
+    if item.widget() is not None:
+        item.widget().deleteLater()
+    elif item.layout() is not None:
+        _clear_layout(item.layout())
+
+
+def _clear_layout(layout):
+    while layout.count():
+        _dispose_item(layout.takeAt(0))
+
+
+def _clear_row(layout):
+    _clear_layout(layout)
+
+
+# ==================== Werkzeuge ====================
+BACKUP_TYPES = ["RAM-Backup (*.ramb)", "Alle Dateien (*.*)"]
+JSON_TYPES = ["JSON (*.json)", "Alle Dateien (*.*)"]
+IMPORT_TYPES = ["Kontodateien (*.cookie;*.txt;*.csv;*.json;*.log;*.dat;*.acc;*.session)", "Alle Dateien (*.*)"]
+
+
+class ToolsPage(BasePage):
+    def __init__(self, win):
+        super().__init__(win)
+        self.outer.addLayout(page_header("Werkzeuge", "Backups, Import & Export, Roblox steuern und Wartung"))
+        self.stats_grid = QGridLayout()
+        self.stats_grid.setSpacing(10)
+        self.outer.addLayout(self.stats_grid)
+        self.tiles = QGridLayout()
+        self.tiles.setSpacing(14)
+        inner = QWidget()
+        inner_col = QVBoxLayout(inner)
+        inner_col.setContentsMargins(0, 0, 0, 0)
+        inner_col.addLayout(self.tiles)
+        inner_col.addStretch(1)
+        self.outer.addWidget(scroll_page(inner), 1)
+        self.specs = [
+            ("Backup erstellen", "Accounts, Spiele und Profile verschlüsselt sichern (.ramb).", self.backup_export, "primary"),
+            ("Backup wiederherstellen", "Eine .ramb-Datei einspielen. Dafür brauchst du das Passwort.", self.backup_import, "quiet"),
+            ("Cookies importieren", "Ordner oder Dateien mit Cookies einlesen.", self.open_import, "quiet"),
+            ("Accounts als CSV", "Liste ohne Cookies, zum Ansehen in Excel.", self.csv_export, "quiet"),
+            ("Einstellungen exportieren", "Alle Einstellungen als JSON – ohne Accounts und Cookies.", self.settings_export, "quiet"),
+            ("Einstellungen importieren", "Eine zuvor exportierte Einstellungsdatei laden.", self.settings_import, "quiet"),
+            ("Roblox schließen", "Alle laufenden Roblox-Clients beenden.", self.kill_roblox, "danger"),
+            ("Fenster anordnen", "Alle Roblox-Fenster als Raster auf dem Bildschirm verteilen.", self.tile, "quiet", "win"),
+            ("Roblox-Logs löschen", "Entfernt die Log-Dateien des Roblox-Clients.", self.clear_logs, "quiet"),
+            ("Datenordner öffnen", "Dort liegen Accounts, Einstellungen und Backups.", lambda: self.open_target("data"), "quiet"),
+            ("Backups öffnen", "Die automatischen stündlichen Sicherungen.", lambda: self.open_target("backups"), "quiet"),
+            ("Verlauf leeren", "Löscht die Liste der letzten Starts.", self.clear_history, "quiet"),
+            ("Protokoll öffnen", "Die Log-Datei des Managers.", lambda: self.open_target("log"), "quiet"),
+            ("Auf Updates prüfen", "In dieser Version noch nicht verfügbar.", None, "primary", "updates"),
+        ]
+        self.buttons = []
+
+    def show_page(self):
+        st = self.bridge.tools_state()
+        s = st.get("stats", {})
+        _clear_layout(self.stats_grid)
+        cells = [("ACCOUNTS", s.get("total", 0)), ("GÜLTIG", s.get("ok", 0)), ("ABGELAUFEN", s.get("expired", 0)),
+                 ("ROBUX GESAMT", f"R$ {num(s.get('robux'))}"), ("LAUFENDE CLIENTS", st.get("clients", 0))]
+        for i, (label, value) in enumerate(cells):
+            c = StatCard(label)
+            c.value.setText(str(value))
+            c.value.setProperty("role", "h2")
+            self.stats_grid.addWidget(c, 0, i)
+        _clear_layout(self.tiles)
+        self.buttons = []
+        for i, spec in enumerate(self.specs):
+            title, desc, fn, kind = spec[0], spec[1], spec[2], spec[3]
+            flag = spec[4] if len(spec) > 4 else None
+            disabled = (flag == "win" and not st.get("windows")) or (flag == "updates" and not st.get("updates"))
+            card = panel()
+            col = QVBoxLayout(card)
+            col.setContentsMargins(16, 14, 16, 14)
+            t = QLabel(title)
+            t.setProperty("role", "h2")
+            d = QLabel(desc)
+            d.setWordWrap(True)
+            d.setProperty("role", "muted")
+            col.addWidget(t)
+            col.addWidget(d)
+            col.addStretch(1)
+            b = button("Öffnen", kind)
+            if kind == "primary":
+                b.setObjectName("primary")
+            elif kind == "danger":
+                b.setObjectName("danger")
+            b.setEnabled(not disabled and fn is not None)
+            if fn is not None:
+                b.clicked.connect(fn)
+            col.addWidget(b, 0, Qt.AlignLeft)
+            self.buttons.append(b)
+            self.tiles.addWidget(card, i // 3, i % 3)
+
+    def backup_export(self):
+        path = self.win.pick_path("save", BACKUP_TYPES, "ram-backup.ramb")
+        if not path:
+            return
+        pw = self.ask_password("Backup", "Passwort für das Backup (gut merken!):")
+        if not pw:
+            return
+        res = self.bridge.backup_export(path, pw)
+        self.win.toast("Backup gespeichert" if res.get("ok") else res.get("error", "Fehler"), "ok" if res.get("ok") else "error")
+
+    def backup_import(self):
+        path = self.win.pick_path("open", BACKUP_TYPES)
+        if not path:
+            return
+        pw = self.ask_password("Backup", "Passwort des Backups:")
+        if not pw:
+            return
+        res = self.bridge.backup_import(path, pw)
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Fehler"), "error", 6000)
+        self.win.toast(f"Backup eingespielt – {res.get('new', 0)} neue Accounts")
+        self.win.refresh()
+
+    def ask_password(self, title, text):
+        vals = ask_form(self, title, text, [{"name": "pw", "label": "Passwort", "kind": "password", "required": True}])
+        return vals["pw"] if vals else None
+
+    def csv_export(self):
+        path = self.win.pick_path("save", ["CSV (*.csv)"], "accounts.csv")
+        if not path:
+            return
+        res = self.bridge.csv_export(path)
+        self.win.toast("CSV gespeichert (ohne Cookies)" if res.get("ok") else res.get("error", "Fehler"),
+                       "ok" if res.get("ok") else "error")
+
+    def settings_export(self):
+        path = self.win.pick_path("save", JSON_TYPES, "ram-einstellungen.json")
+        if not path:
+            return
+        res = self.bridge.settings_export(path)
+        self.win.toast("Einstellungen exportiert" if res.get("ok") else res.get("error", "Fehler"),
+                       "ok" if res.get("ok") else "error")
+
+    def settings_import(self):
+        path = self.win.pick_path("open", JSON_TYPES)
+        if not path:
+            return
+        res = self.bridge.settings_import(path)
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Fehler"), "error", 6000)
+        self.win.toast("Einstellungen übernommen")
+        self.win.refresh()
+
+    def kill_roblox(self):
+        if not confirm(self, "Roblox", "Alle Roblox-Clients jetzt beenden?", "Beenden", "Abbrechen"):
+            return
+        self.bridge.tools_kill()
+        self.win.toast("Roblox beendet")
+        self.show_page()
+
+    def tile(self):
+        res = self.bridge.tools_tile()
+        if res.get("ok"):
+            self.win.toast(f"{res.get('count', 0)} Fenster angeordnet")
+        else:
+            self.win.toast("Keine Roblox-Fenster gefunden (nur Windows)", "warn")
+
+    def clear_logs(self):
+        res = self.bridge.tools_clear_logs()
+        self.win.toast(f"{res.get('count', 0)} Log-Dateien gelöscht")
+
+    def open_target(self, name):
+        res = self.bridge.tools_open(name)
+        if not res.get("ok"):
+            self.win.toast(res.get("error", "Nicht möglich"), "error")
+
+    def clear_history(self):
+        if not confirm(self, "Verlauf", "Verlauf wirklich leeren?", "Leeren"):
+            return
+        self.bridge.history_clear()
+        self.win.toast("Verlauf geleert")
+
+    def open_import(self):
+        ImportDialog(self.win).exec()
+        self.win.refresh()
+
+
+# ==================== Einstellungen ====================
+class SettingsPage(BasePage):
+    def __init__(self, win):
+        super().__init__(win)
+        self.save_btn = button("Speichern", "primary")
+        self.discard_btn = button("Verwerfen")
+        self.outer.addLayout(page_header("Einstellungen", "Änderungen wirken nach „Speichern“", [self.discard_btn, self.save_btn]))
+        body = QHBoxLayout()
+        body.setSpacing(22)
+        self.cats = QListWidget()
+        self.cats.setFixedWidth(210)
+        self.cats.setStyleSheet("QListWidget::item { padding: 9px 12px; border-radius: 8px; }")
+        body.addWidget(self.cats)
+        self.body_inner = QWidget()
+        self.body_col = QVBoxLayout(self.body_inner)
+        self.body_col.setContentsMargins(0, 0, 0, 0)
+        self.body_col.setSpacing(10)
+        body.addWidget(scroll_page(self.body_inner), 1)
+        self.outer.addLayout(body, 1)
+        self.schema = []
+        self.draft = {}
+        self.current = ""
+        self.controls = {}
+        self.cats.currentRowChanged.connect(self.pick_category)
+        self.save_btn.clicked.connect(lambda: self.save(False))
+        self.discard_btn.clicked.connect(self.discard)
+
+    def show_page(self):
+        schema = self.bridge.settings_schema()
+        values = self.bridge.settings_values()["values"]
+        self.schema = schema["categories"]
+        self.draft = dict(values)
+        titles = [c["title"] for c in self.schema]
+        keep = self.current if self.current in titles else (titles[0] if titles else "")
+        self.cats.blockSignals(True)
+        self.cats.clear()
+        for t in titles:
+            self.cats.addItem(t)
+        self.cats.blockSignals(False)
+        self.current = keep
+        if titles:
+            self.cats.setCurrentRow(titles.index(keep))
+            self.render_category()
+
+    def pick_category(self, row):
+        if row < 0 or row >= len(self.schema):
+            return
+        self.current = self.schema[row]["title"]
+        self.render_category()
+
+    def render_category(self):
+        common_clear(self.body_col)
+        cat = next((c for c in self.schema if c["title"] == self.current), None)
+        if not cat:
+            return
+        self.controls = {}
+        self.body_col.addWidget(caption(cat["title"], "h2"))
+        for item in cat["items"]:
+            self.body_col.addWidget(self.setting_row(item))
+        self.body_col.addLayout(self.extras(cat["title"]))
+        self.body_col.addStretch(1)
+
+    def setting_row(self, r):
+        box = panel()
+        row = QHBoxLayout(box)
+        row.setContentsMargins(16, 12, 16, 12)
+        text = QVBoxLayout()
+        label = QLabel(r["label"])
+        label.setProperty("role", "h2")
+        label.setStyleSheet("font-size: 12px; font-weight: 600;")
+        text.addWidget(label)
+        if r.get("hint"):
+            hint = QLabel(r["hint"])
+            hint.setWordWrap(True)
+            hint.setProperty("role", "small")
+            text.addWidget(hint)
+        row.addLayout(text, 1)
+        key, kind = r["key"], r["kind"]
+        v = self.draft.get(key)
+        if kind == "bool":
+            w = QCheckBox()
+            w.setChecked(bool(v))
+            w.toggled.connect(lambda on, k=key: self.draft.__setitem__(k, bool(on)))
+        elif kind == "int":
+            w = QSpinBox()
+            lo, hi = r.get("min", 0), r.get("max", 100000)
+            w.setRange(lo, hi)
+            try:
+                w.setValue(int(v))
+            except (TypeError, ValueError):
+                w.setValue(lo)
+            w.setFixedWidth(120)
+            w.valueChanged.connect(lambda val, k=key: self.draft.__setitem__(k, int(val)))
+        elif kind == "choice":
+            w = QComboBox()
+            w.setMinimumWidth(220)
+            for label_text, value in r["choices"]:
+                w.addItem(label_text, value)
+            idx = w.findData(v)
+            w.setCurrentIndex(max(0, idx))
+            w.currentIndexChanged.connect(lambda _i, k=key, c=w: self.draft.__setitem__(k, c.currentData()))
+        else:
+            w = QLineEdit(str(v or ""))
+            w.setMinimumWidth(260)
+            w.textChanged.connect(lambda text, k=key: self.draft.__setitem__(k, text))
+        self.controls[key] = w
+        row.addWidget(w)
+        return box
+
+    def extras(self, title):
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        def add(label, fn, kind=""):
+            b = button(label, kind)
+            b.clicked.connect(fn)
+            row.addWidget(b)
+        if title == "Sicherheit":
+            add("Passwort ändern…", self.change_password)
+        if title == "Backup & Daten":
+            add("Backup-Ordner öffnen", lambda: self.win.pages["tools"].open_target("backups"))
+            add("Datenordner öffnen", lambda: self.win.pages["tools"].open_target("data"))
+            add("Alle Einstellungen zurücksetzen", self.reset_settings, "danger")
+        if title == "AFK-Modus":
+            add("Jetzt einmal drücken", lambda: self.win.pages["afk"].press_now())
+        if title == "Protokoll":
+            add("Protokoll öffnen", lambda: self.win.pages["tools"].open_target("log"))
+        row.addStretch(1)
+        return row
+
+    def change_password(self):
+        vals = ask_form(self, "Passwort", "Neues Passwort für die Verschlüsselung (mind. 8 Zeichen):",
+                        [{"name": "pw", "label": "Passwort", "kind": "password", "required": True}])
+        if not vals:
+            return
+        res = self.bridge.set_password(vals["pw"])
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Passwort nicht gesetzt"), "error", 6000)
+        self.draft["use_password"] = True
+        self.win.toast("Passwort gesetzt – „Speichern“ nicht vergessen", "info", 5000)
+
+    def reset_settings(self):
+        if not confirm(self, "Zurücksetzen", "Alle Einstellungen auf Standard setzen?\n"
+                       "Accounts und Cookies bleiben erhalten.", "Zurücksetzen"):
+            return
+        self.bridge.settings_reset()
+        self.win.toast("Einstellungen zurückgesetzt")
+        self.win.refresh()
+        self.show_page()
+
+    def save(self, kill_multi):
+        res = self.bridge.settings_save(self.draft, kill_multi)
+        if res.get("need_password"):
+            vals = ask_form(self, "Passwort", "Neues Passwort für die Verschlüsselung (mind. 8 Zeichen):",
+                            [{"name": "pw", "label": "Passwort", "kind": "password", "required": True}])
+            if not vals:
+                self.draft["use_password"] = False
+                return self.save(kill_multi)
+            set_res = self.bridge.set_password(vals["pw"])
+            if not set_res.get("ok"):
+                return self.win.toast(set_res.get("error", "Passwort nicht gesetzt"), "error", 6000)
+            return self.save(kill_multi)
+        if res.get("needs_kill"):
+            if not confirm(self, "Multi Roblox", f"{res.get('error', '')}\n\nRoblox jetzt schließen und speichern?",
+                           "Schließen und speichern"):
+                return None
+            return self.save(True)
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Speichern nicht möglich"), "error", 6000)
+        if res.get("warning"):
+            self.win.toast(f"Gespeichert – {res['warning']}", "warn", 6000)
+        else:
+            self.win.toast("Einstellungen gespeichert")
+        self.win.refresh()
+        self.show_page()
+
+    def discard(self):
+        self.win.toast("Änderungen verworfen", "info", 2000)
+        self.show_page()
+
+
+def common_clear(layout):
+    _clear_layout(layout)

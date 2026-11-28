@@ -224,13 +224,11 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
     # ---------- Import aus Dateien ----------
     def pick(self, mode: str, types=None, filename: str = ""):
         """Öffnet den Dateidialog des Systems. mode: folder | open | multi | save."""
-        import webview
         if self.window is None:
             return {"ok": False, "error": "Kein Fenster für den Dateidialog"}
-        kinds = {"folder": webview.FOLDER_DIALOG, "open": webview.OPEN_DIALOG,
-                 "multi": webview.OPEN_DIALOG, "save": webview.SAVE_DIALOG}
-        res = self.window.create_file_dialog(kinds.get(mode, webview.OPEN_DIALOG),
-                                             allow_multiple=(mode == "multi"),
+        # Das Fenster übersetzt die Art des Dialogs (folder | open | save) in seine Konstanten.
+        kind = mode if mode in ("folder", "save") else "open"
+        res = self.window.create_file_dialog(kind, allow_multiple=(mode == "multi"),
                                              save_filename=filename or "", file_types=tuple(types or ()))
         if not res:
             return {"ok": True, "paths": []}
