@@ -29,7 +29,7 @@ DEFAULT_SETTINGS = {
     "fullscreen": False,
     "volume": 100,
     "theme": "Dunkel",
-    "accent": "Blau",
+    "accent": "Türkis",
     "auto_check": False,
     "launch_jitter": 0,
     "clipboard_clear": 30,

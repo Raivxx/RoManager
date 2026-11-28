@@ -5,13 +5,13 @@ from tkinter import ttk
 
 THEMES = {
     # Near-black surfaces and a crisp cyan accent follow the supplied reference video.
-    "Dunkel": dict(bg="#08090b", side="#090a0c", card="#0e1013", card2="#17191d", line="#282a2e", text="#e8e9eb", muted="#777a80"),
+    "Dunkel": dict(bg="#090c11", side="#0b0e13", card="#10151c", card2="#141a22", line="#202731", text="#edf1f5", muted="#87919e", dim="#606b78"),
     "Mitternacht": dict(bg="#080a14", side="#0c0f1e", card="#121631", card2="#1b2145", line="#283064", text="#e6e9ff", muted="#8389b9"),
     "Wald": dict(bg="#0a100d", side="#0e1612", card="#14201a", card2="#1d2d24", line="#294236", text="#e3efe8", muted="#86a393"),
     "Rose": dict(bg="#120d14", side="#160f1b", card="#1f1625", card2="#2b2034", line="#3d2e48", text="#f3e9f7", muted="#a690b5"),
     "Hell": dict(bg="#eef1f7", side="#ffffff", card="#ffffff", card2="#f1f4f9", line="#dde2ea", text="#151923", muted="#667085"),
 }
-ACCENTS = {"Blau": "#18b9d5", "Violett": "#7c6cff", "Grün": "#34c77b", "Pink": "#ff5c9a",
+ACCENTS = {"Türkis": "#48d6bd", "Blau": "#18b9d5", "Violett": "#7c6cff", "Grün": "#34c77b", "Pink": "#ff5c9a",
            "Orange": "#ff9248", "Türkis": "#2cc4c4", "Rot": "#ef5350"}
 OK, BAD, WARN = "#34c77b", "#ef5350", "#f0a030"
 
@@ -43,7 +43,12 @@ def _mix(c1, c2, t):
     return "#%02x%02x%02x" % tuple(round(x + (y - x) * t) for x, y in zip(a, b))
 
 
-def set_theme(name="Dunkel", accent="Blau"):
+def _lum(c):
+    r, g, b = (int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def set_theme(name="Dunkel", accent="Türkis"):
     base = THEMES.get(name, THEMES["Dunkel"])
     acc = ACCENTS.get(accent) or (accent if str(accent).startswith("#") else ACCENTS["Blau"])
     P.clear()
@@ -52,6 +57,9 @@ def set_theme(name="Dunkel", accent="Blau"):
     P["accent"] = acc
     P["accent_h"] = _mix(acc, "#ffffff", 0.16)
     P["accent_d"] = _mix(acc, base["card"], 0.62)
+    P.setdefault("dim", base["muted"])                              # Themes ohne eigene Zusatzfarbe
+    P["accent_t"] = _mix(acc, base["side"], 0.13)                  # getönte Auswahl in der Seitenleiste
+    P["on_accent"] = "#061411" if _lum(acc) > 0.6 else "#ffffff"  # Schrift auf dem Akzent
     P["hover"] = _mix(base["card2"], base["text"], 0.08)
     P["light"] = name == "Hell"
 
@@ -129,7 +137,7 @@ class RButton(tk.Canvas):
             return p["card2"], p["muted"]
         k = self.kind
         if k == "primary":
-            return (p["accent_h"] if self._hover else p["accent"]), "#ffffff"
+            return (p["accent_h"] if self._hover else p["accent"]), p["on_accent"]
         if k == "danger":
             return (BAD if self._hover else p["card2"]), ("#ffffff" if self._hover else BAD)
         if k == "chip":
@@ -143,7 +151,7 @@ class RButton(tk.Canvas):
         w = self.winfo_width() or int(self["width"])
         h = self.winfo_height() or int(self["height"])
         fill, fg = self._colors()
-        round_rect(self, 1, 1, w - 1, h - 1, 6, fill=fill, outline=fill)
+        round_rect(self, 1, 1, w - 1, h - 1, 8, fill=fill, outline=fill)
         self.create_text(w // 2, h // 2, text=self.text, fill=fg, font=self._f)
 
     def _set_hover(self, v):

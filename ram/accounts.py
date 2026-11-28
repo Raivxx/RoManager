@@ -6,7 +6,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from . import api, browser, flags, logic, roblox
 from .importdlg import ImportDialog
 from .pages import Page
-from .theme import BAD, FONT, FONT_B, FONT_BIG, FONT_H2, FONT_S, OK, P, RButton, WARN, style_menu
+from .theme import BAD, FONT, FONT_B, FONT_BIG, FONT_H2, FONT_S, FONT_T, OK, P, RButton, WARN, style_menu
 from .widgets import Avatar, ProgressDialog, ask_choice, card
 
 COLUMNS = (  # id, Überschrift, Breite, Ausrichtung
@@ -30,6 +30,7 @@ class AccountsPage(Page):
         self.avatars_big = {}
         self._ctx = None
         self._build_header()
+        self._build_stats()
         self._build_toolbar()
         body = tk.Frame(self, bg=P["line"])
         body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
@@ -37,7 +38,7 @@ class AccountsPage(Page):
         body.grid_columnconfigure(0, weight=1)
         self._build_list(body)
         tk.Frame(body, bg=P["line"], width=1).grid(row=0, column=1, sticky="ns")
-        side = tk.Frame(body, width=330, bg=P["bg"])
+        side = tk.Frame(body, width=318, bg=P["bg"])
         side.grid(row=0, column=2, sticky="nsew", padx=(1, 0))
         side.grid_propagate(False)
         self._build_details(side)
@@ -71,8 +72,36 @@ class AccountsPage(Page):
 
     # ---------------- Aufbau ----------------
     def _build_header(self):
-        self.headerbar = tk.Frame(self, bg=P["bg"])
-        self.headerbar.pack(fill="x", padx=14, pady=(10, 9))
+        top = tk.Frame(self, bg=P["bg"])
+        top.pack(fill="x", padx=24, pady=(22, 18))
+        left = tk.Frame(top, bg=P["bg"])
+        left.pack(side="left")
+        tk.Label(left, text="DEIN ACCOUNT HUB", bg=P["bg"], fg=P["muted"], font=FONT_S).pack(anchor="w")
+        title = tk.Frame(left, bg=P["bg"])
+        title.pack(anchor="w", pady=(4, 0))
+        tk.Label(title, text="Konten", bg=P["bg"], fg=P["text"], font=FONT_T).pack(side="left")
+        self.count_lbl = tk.Label(title, text="00", bg=P["bg"], fg=P["dim"], font=FONT_S)
+        self.count_lbl.pack(side="left", padx=(8, 0), pady=(8, 0))
+        tk.Label(left, text="Alle Profile an einem Ort. Schnell finden, verwalten und ins Spiel starten.",
+                 bg=P["bg"], fg=P["muted"], font=FONT_S).pack(anchor="w", pady=(4, 0))
+        right = tk.Frame(top, bg=P["bg"])
+        right.pack(side="right", anchor="s")
+        RButton(right, "Alle starten", lambda: self.app.start_all(), "ghost").pack(side="left", padx=(0, 8))
+        self.add_btn = RButton(right, "+ Konto hinzufügen", self.add_menu, "primary")
+        self.add_btn.pack(side="left")
+
+    def _build_stats(self):
+        row = tk.Frame(self, bg=P["bg"])
+        row.pack(fill="x", padx=24, pady=(0, 18))
+        self.stat_vars = {}
+        keys = (("total", "GESAMT"), ("ok", "GÜLTIG"), ("ingame", "IM SPIEL"), ("favorites", "FAVORITEN"))
+        for i, (key, label) in enumerate(keys):
+            c = tk.Frame(row, bg=P["card"], highlightthickness=1, highlightbackground=P["line"], padx=16, pady=12)
+            c.pack(side="left", fill="x", expand=True, padx=(0 if i == 0 else 10, 0))
+            tk.Label(c, text=label, bg=P["card"], fg=P["muted"], font=FONT_S).pack(anchor="w")
+            v = tk.StringVar(value="–")
+            self.stat_vars[key] = v
+            tk.Label(c, textvariable=v, bg=P["card"], fg=P["text"], font=FONT_BIG).pack(anchor="w", pady=(4, 0))
 
     def add_menu(self):
         """Ein Menü für alle Wege, Accounts hinzuzufügen."""
@@ -89,7 +118,9 @@ class AccountsPage(Page):
             m.grab_release()
 
     def _build_toolbar(self):
-        bar = self.headerbar
+        bar = tk.Frame(self, bg=P["bg"])
+        bar.pack(fill="x", padx=24, pady=(0, 10))
+        tk.Label(bar, text="Deine Konten", bg=P["bg"], fg=P["text"], font=FONT_H2).pack(side="left", padx=(0, 14))
         self.search = tk.StringVar()
         self.search.trace_add("write", lambda *_: self.refresh_list())
         self.search_entry = ttk.Entry(bar, textvariable=self.search, width=24)
@@ -109,8 +140,6 @@ class AccountsPage(Page):
                                        ("Aktiv.", self.refresh_presence, "ghost", 52), ("★", self.toggle_fav, "ghost", 32),
                                        ("Entf.", self.remove_selected, "danger", 46), ("Alle", self.app.start_all, "ghost", 44)):
             RButton(actions, text, cmd, kind, padx=6, pady=7, width=width).pack(side="left", padx=(5, 0))
-        self.add_btn = RButton(actions, "+ Hinzufügen", self.add_menu, "default", padx=9, pady=7, width=102)
-        self.add_btn.pack(side="left", padx=(7, 0))
 
     def _clear_search_hint(self):
         if self.search.get() == self._search_hint:
@@ -229,6 +258,13 @@ class AccountsPage(Page):
             self.empty.place_forget()
         else:
             self.empty.place(in_=self.tree, relx=0.5, rely=0.4, anchor="center")
+        st = logic.account_stats(accs)
+        ingame_n = sum(1 for a in accs if (pres.get(a["user_id"]) or {}).get("type") == 2)
+        self.count_lbl.configure(text=f"{st['total']:02d}")
+        self.stat_vars["total"].set(f"{st['total']:02d}")
+        self.stat_vars["ok"].set(f"{st['ok']:02d}")
+        self.stat_vars["ingame"].set(f"{ingame_n:02d}")
+        self.stat_vars["favorites"].set(f"{st['favorites']:02d}")
         self.show_details()
         if hasattr(self.app, "show_side_stats"):
             self.app.show_side_stats()
