@@ -81,7 +81,7 @@ def install():
     tk = types.ModuleType("tkinter")
     ttk = types.ModuleType("tkinter.ttk")
     tf = types.ModuleType("tkinter.font")
-    for n in "Tk Toplevel Frame Label Canvas Menu PhotoImage Entry Listbox".split():
+    for n in "Tk Toplevel Frame Label Canvas Menu PhotoImage Entry Listbox Radiobutton".split():
         setattr(tk, n, type(n, (W,), {}))
     tk.Text = TextW
     tk.StringVar = tk.BooleanVar = tk.IntVar = Var
