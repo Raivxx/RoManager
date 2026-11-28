@@ -74,9 +74,22 @@ class AccountsPage(Page):
         right = ttk.Frame(top)
         right.pack(side="right")
         RButton(right, "Alle starten", lambda: self.app.start_all(), "ghost").pack(side="left", padx=(0, 8))
-        RButton(right, "＋ Browser-Login", self.add_via_browser, "primary").pack(side="left")
-        RButton(right, "Importieren", self.open_import, "ghost").pack(side="left", padx=8)
-        RButton(right, "Cookie", self.add_cookie, "ghost").pack(side="left")
+        self.add_btn = RButton(right, "+ Hinzufügen", self.add_menu, "primary")
+        self.add_btn.pack(side="left")
+
+    def add_menu(self):
+        """Ein Menü für alle Wege, Accounts hinzuzufügen."""
+        m = tk.Menu(self, tearoff=0)
+        style_menu(m)
+        m.add_command(label="Browser-Login", command=self.add_via_browser)
+        m.add_command(label="Cookie einfügen", command=self.add_cookie)
+        m.add_separator()
+        m.add_command(label="Cookies aus Dateien oder Ordnern importieren", command=self.open_import)
+        x, y = self.add_btn.winfo_rootx(), self.add_btn.winfo_rooty() + self.add_btn.winfo_height()
+        try:
+            m.tk_popup(x, y)
+        finally:
+            m.grab_release()
 
     def _build_stats(self):
         row = ttk.Frame(self)

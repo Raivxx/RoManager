@@ -26,12 +26,22 @@ jobs:
           "$hash  RobloxAccountManager.exe" | Set-Content -Encoding ascii dist/RobloxAccountManager.exe.sha256
           "version=$ver" >> $env:GITHUB_OUTPUT
 
+      - name: Setup-Installer bauen (Inno Setup)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe" }
+          & $iscc "/DMyAppVersion=${{ steps.meta.outputs.version }}" installer.iss
+
       - uses: actions/upload-artifact@v4
         with:
           name: RobloxAccountManager-exe
           path: |
             dist/RobloxAccountManager.exe
             dist/RobloxAccountManager.exe.sha256
+            dist/RobloxAccountManager-Setup.exe
 
       - name: Release anlegen (nur wenn die Version neu ist)
         shell: pwsh
@@ -44,7 +54,9 @@ jobs:
             Write-Host "Release $tag gibt es schon - nichts zu tun. Für ein Update die Versionsnummer in ram/__init__.py erhöhen."
             exit 0
           }
-          gh release create $tag dist/RobloxAccountManager.exe dist/RobloxAccountManager.exe.sha256 `
+          $files = @("dist/RobloxAccountManager.exe", "dist/RobloxAccountManager.exe.sha256")
+          if (Test-Path dist/RobloxAccountManager-Setup.exe) { $files += "dist/RobloxAccountManager-Setup.exe" }
+          gh release create $tag @files `
             --title "RobloxAccountManager $tag" `
             --notes "Automatisch gebaut aus dem Stand von main." `
             --target $env:GITHUB_SHA

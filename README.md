@@ -21,6 +21,14 @@ ExoPanda verschluesselt seine `.cookie`-Dateien mit DPAPI **und einer eigenen Zu
 ## Fehlersuche bei der EXE
 Geht die EXE sofort wieder zu bzw. bleibt ein schwarzes Fenster offen: `build-debug.bat` ausfuehren -> `dist\RobloxAccountManager-debug.exe` starten -> die rote Fehlermeldung steht im Fenster und zusaetzlich in `%APPDATA%\RobloxAccountManager\crash.txt`.
 
+## Lizenz und Herkunft
+
+Dieses Projekt basiert auf [niccsprojects/Roblox-Account-Manager](https://github.com/niccsprojects/Roblox-Account-Manager), das unter GPL-3.0 steht. Auch diese Version steht unter GPL-3.0. Der Quellcode ist öffentlich, die Lizenzdatei `LICENSE` gehört ins Repo.
+
+## Setup-Installer (ab 2.6)
+
+Im Release liegt neben der EXE auch `RobloxAccountManager-Setup.exe`. Der Installer fragt den Ordner und optional eine Desktop-Verknüpfung ab. Er richtet das Startmenü ein und deinstalliert sauber. Accounts und Einstellungen in `%APPDATA%\RobloxAccountManager` bleiben beim Deinstallieren erhalten.
+
 ## Neu in 2.5.1
 
 - Fehler behoben: Beim Installieren eines Updates erschien ein schwarzes Konsolenfenster (`find "…"`), und das Update blieb hängen. Der Installer läuft jetzt ohne Zusatzfenster und ersetzt die EXE, sobald sie nicht mehr gesperrt ist.

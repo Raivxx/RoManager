@@ -135,7 +135,7 @@ class GraphicsPage(Page):
         line("Qualitätsstufe", lambda r: ttk.Combobox(r, values=rbxsettings.QUALITY_LABELS, textvariable=self.o["quality"], state="readonly", width=8))
         line("Lautstärke", lambda r: ttk.Scale(r, from_=0, to=100, variable=self.o["volume"], length=150))
         line("Maus-Empfindlichkeit (0 = unverändert)", lambda r: ttk.Spinbox(r, from_=0, to=10, increment=0.1, width=6, textvariable=self.o["mouse"]))
-        line("Klassisches FPS-Limit (0 = ∞)", lambda r: ttk.Spinbox(r, from_=0, to=1000, width=6, textvariable=self.o["fps_cap"]))
+        line("Klassisches FPS-Limit (0 = unbegrenzt)", lambda r: ttk.Spinbox(r, from_=0, to=1000, width=6, textvariable=self.o["fps_cap"]))
         tk.Label(c, text="Wirkt nur, wenn die Option in Roblox' Einstellungsdatei vorhanden ist.", bg=P["panel"], fg=P["muted"],
                  font=FONT_S).pack(anchor="w", pady=(6, 0))
 

@@ -55,7 +55,7 @@ class GamesPage(Page):
         r = self.header()
         self.place = tk.StringVar()
         ttk.Entry(r, textvariable=self.place, width=30).pack(side="left", padx=(0, 8))
-        RButton(r, "＋ Spiel hinzufügen", self.add, "primary").pack(side="left")
+        RButton(r, "Spiel hinzufügen", self.add, "primary").pack(side="left")
         bar = self.toolbar()
         RButton(bar, "Beitreten", self.join, "primary").pack(side="left")
         RButton(bar, "Server ansehen", self.servers, "ghost").pack(side="left", padx=8)
