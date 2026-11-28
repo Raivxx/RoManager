@@ -123,7 +123,7 @@ class App(tk.Tk):
         tt = tk.Frame(head, bg=P["side"])
         tt.pack(side="left", padx=12)
         tk.Label(tt, text="Account Manager", bg=P["side"], fg=P["text"], font=FONT_B).pack(anchor="w")
-        tk.Label(tt, text="Roblox-Accounts verwalten", bg=P["side"], fg=P["muted"], font=FONT_S).pack(anchor="w")
+        tk.Label(tt, text="Accounts verwalten", bg=P["side"], fg=P["muted"], font=FONT_S).pack(anchor="w")
         tk.Frame(side, bg=P["line"], height=1).pack(fill="x", padx=20, pady=(0, 10))
         self.nav, self.nav_bar = {}, {}
         for key, icon, text, _ in NAV:
@@ -178,7 +178,7 @@ class App(tk.Tk):
         page.on_show()
         for k, lbl in self.nav.items():
             on = k == name
-            lbl.configure(bg=P["accent_d"] if on else P["side"], fg=P["text"] if on else P["muted"])
+            lbl.configure(bg=P["card2"] if on else P["side"], fg=P["text"] if on else P["muted"])
             self.nav_bar[k].configure(bg=P["accent"] if on else P["side"])
 
     def rebuild(self, page=None):

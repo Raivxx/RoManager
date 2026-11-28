@@ -63,6 +63,9 @@ class Avatar(tk.Canvas):
         s = self.size
         if self._img is not None:
             self.create_image(s // 2, s // 2, image=self._img)
+        elif self.name == "?":
+            self.create_oval(2, 2, s - 2, s - 2, fill=P["card2"], outline=P["line"])
+            self.create_text(s // 2, s // 2, text="?", fill=P["muted"], font=("Segoe UI", max(12, s // 3), "bold"))
         else:
             self.create_oval(2, 2, s - 2, s - 2, fill=color_for(self.name), outline="")
             self.create_text(s // 2, s // 2, text=self.name[:1].upper(), fill="#ffffff", font=("Segoe UI", max(10, s // 3), "bold"))
