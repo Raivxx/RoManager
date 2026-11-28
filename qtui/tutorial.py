@@ -59,7 +59,7 @@ class Tour(QWidget):
         self.i = 0
         self._silent = False          # Seitenwechsel durch den Rundgang selbst nicht als Schritt werten
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.card = QFrame(self)
+        self.card = QFrame(win)
         self.card.setProperty("role", "panel")
         self.card.setFixedWidth(380)
         col = QVBoxLayout(self.card)
@@ -95,7 +95,8 @@ class Tour(QWidget):
     def start(self):
         self.setGeometry(self.win.rect())
         self.show()
-        self.raise_()
+        self.card.show()
+        self.card.raise_()
         self.show_step()
 
     def show_step(self):
@@ -164,13 +165,16 @@ class Tour(QWidget):
         if getattr(self.win, "tour", None) is self:
             self.win.tour = None
         self.hide()
+        self.card.hide()
+        self.card.deleteLater()
         self.deleteLater()
 
     # ---------- Darstellung ----------
     def sync(self):
         self.setGeometry(self.win.rect())
         self.card.adjustSize()
-        self.card.move(self.width() - self.card.width() - 24, self.height() - self.card.height() - 24)
+        self.card.move(self.win.width() - self.card.width() - 24, self.win.height() - self.card.height() - 24)
+        self.card.raise_()
         self.update()
 
     def _target_widget(self, name):
