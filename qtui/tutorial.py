@@ -10,7 +10,7 @@ from .common import button
 from .theme import ACCENT_HEX, TEAL
 
 # page: Bereich, der beim Anzeigen geöffnet wird. wait: Bereich, den du selbst öffnen musst.
-# target: was markiert wird ("nav:<Bereich>", "table", "quick", "search"). action: (Knopftext, Aktion).
+# target: was markiert wird ("nav:<Bereich>", "table", "start", "search"). action: (Knopftext, Aktion).
 STEPS = [
     {"page": "accounts", "title": "Willkommen",
      "text": "Hier verwaltest du alle Roblox-Konten. Der Rundgang führt dich durch die Bereiche. Du kannst jederzeit "
@@ -23,9 +23,9 @@ STEPS = [
              "erkennst du am Status.", "target": "table", "action": ("Ausgewählte prüfen", "check")},
     {"page": "accounts", "title": "Starten",
      "text": "Unten im Detailbereich wählst du Spiel oder Server. Enter oder „Starten“ startet die Auswahl."},
-    {"title": "Schnellstart",
-     "text": "Der Knopf oben rechts startet dein Lieblingsspiel mit den Favoriten. Das Spiel legst du unter "
-             "Einstellungen fest.", "target": "quick", "action": ("Einstellungen öffnen", "settings")},
+    {"title": "Starten oben",
+     "text": "Der Knopf „Starten“ oben rechts startet die markierten Konten mit dem Spiel aus dem Startbereich.",
+     "target": "start"},
     {"wait": "games", "title": "Spiele – jetzt du",
      "text": "Klick links auf „Spiele“. Dort speicherst du Lieblingsspiele und startest sie mit einem Klick.",
      "target": "nav:games"},
@@ -184,7 +184,7 @@ class Tour(QWidget):
             page = name[4:]
             return self.win.nav_buttons.get(page)
         return {"table": lambda: self.win.accounts.table,
-                "quick": lambda: self.win.quick_btn,
+                "start": lambda: self.win.start_btn,
                 "search": lambda: self.win.search}.get(name, lambda: None)()
 
     def _target_rect(self):

@@ -201,9 +201,10 @@ class MainWindow(QMainWindow):
         add_menu.addAction("Aktivität aktualisieren", self.accounts.presence_refresh)
         self.add_btn.setMenu(add_menu)
         th.addWidget(self.add_btn)
-        self.quick_btn = button("Schnellstart", "primary")
-        self.quick_btn.clicked.connect(self.quick_start)
-        th.addWidget(self.quick_btn)
+        self.start_btn = button("Starten", "primary")
+        self.start_btn.setEnabled(False)  # nur mit Auswahl aktiv, siehe update_status
+        self.start_btn.clicked.connect(self.accounts.start_selected)
+        th.addWidget(self.start_btn)
         lock = button("Sperren")
         lock.clicked.connect(self.lock_now)
         th.addWidget(lock)
@@ -264,6 +265,7 @@ class MainWindow(QMainWindow):
         game = sum(1 for a in rows if a.get("live") == "ingame")
         self.st_sel.setText(f"● {sel} ausgewählt" if sel else "Keine Auswahl")
         self.st_count.setText(f"{len(rows)} Konto" if len(rows) == 1 else f"{len(rows)} Konten")
+        self.start_btn.setEnabled(sel > 0)
         self.st_online.setText(f"● {online} online")
         self.st_game.setText(f"● {game} im Spiel")
 
