@@ -111,21 +111,36 @@ class App(tk.Tk):
         side = tk.Frame(self, bg=P["side"], width=236)
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
+        if not hasattr(self, "_logo"):
+            try:
+                self._logo = tk.PhotoImage(file=resource_path("assets", "logo.png"))
+            except tk.TclError:
+                self._logo = None
         head = tk.Frame(side, bg=P["side"])
-        head.pack(fill="x", padx=20, pady=(26, 24))
+        head.pack(fill="x", padx=20, pady=(24, 22))
+        if self._logo is not None:
+            tk.Label(head, image=self._logo, bg=P["side"], bd=0).pack(side="left")
         tt = tk.Frame(head, bg=P["side"])
-        tt.pack(side="left", padx=10)
+        tt.pack(side="left", padx=12)
         tk.Label(tt, text="Account Manager", bg=P["side"], fg=P["text"], font=FONT_B).pack(anchor="w")
         tk.Label(tt, text="Roblox · Multi", bg=P["side"], fg=P["muted"], font=FONT_S).pack(anchor="w")
-        self.nav = {}
+        tk.Frame(side, bg=P["line"], height=1).pack(fill="x", padx=20, pady=(0, 12))
+        tk.Label(side, text="MENÜ", bg=P["side"], fg=P["muted"], font=FONT_S, anchor="w").pack(fill="x", padx=28, pady=(0, 4))
+        self.nav, self.nav_bar = {}, {}
         for key, icon, text, _ in NAV:
-            row = tk.Label(side, text=f"  {text}", anchor="w", bg=P["side"], fg=P["muted"], font=FONT_B,
+            row = tk.Frame(side, bg=P["side"], cursor="hand2")
+            row.pack(fill="x", padx=12, pady=1)
+            bar = tk.Frame(row, bg=P["side"], width=4)
+            bar.pack(side="left", fill="y")
+            lbl = tk.Label(row, text=text, anchor="w", bg=P["side"], fg=P["muted"], font=FONT_B,
                            padx=14, pady=10, cursor="hand2")
-            row.pack(fill="x", padx=12, pady=2)
-            row.bind("<Button-1>", lambda e, k=key: self.show_page(k))
-            row.bind("<Enter>", lambda e, k=key: self.current != k and self.nav[k].configure(bg=P["hover"]))
-            row.bind("<Leave>", lambda e, k=key: self.current != k and self.nav[k].configure(bg=P["side"]))
-            self.nav[key] = row
+            lbl.pack(side="left", fill="x", expand=True)
+            for w in (row, lbl):
+                w.bind("<Button-1>", lambda e, k=key: self.show_page(k))
+                w.bind("<Enter>", lambda e, k=key: self.current != k and self.nav[k].configure(bg=P["hover"]))
+                w.bind("<Leave>", lambda e, k=key: self.current != k and self.nav[k].configure(bg=P["side"]))
+            self.nav[key] = lbl
+            self.nav_bar[key] = bar
         foot = tk.Frame(side, bg=P["side"])
         foot.pack(side="bottom", fill="x", padx=16, pady=16)
         self.side_stat = tk.Label(foot, text="", bg=P["side"], fg=P["muted"], font=FONT_S, justify="left", anchor="w")
@@ -165,6 +180,7 @@ class App(tk.Tk):
         for k, lbl in self.nav.items():
             on = k == name
             lbl.configure(bg=P["accent_d"] if on else P["side"], fg=P["text"] if on else P["muted"])
+            self.nav_bar[k].configure(bg=P["accent"] if on else P["side"])
 
     def rebuild(self, page=None):
         self._build_shell()
