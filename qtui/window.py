@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLay
 from ram import __version__
 
 from . import common
-from .common import button, caption, confirm, wait_job
+from .common import button, caption, confirm, fade_in, wait_job
 from .theme import STYLE
 
 NAV = [
@@ -245,6 +245,7 @@ class MainWindow(QMainWindow):
             self.nav_buttons[name].setChecked(True)
         self.crumb.setText(f"Workspace  ›  {TITLES.get(name, name)}")
         self.pages[name].show_page()
+        fade_in(self.pages[name])
 
     def refresh(self):
         """Lädt die aktuelle Seite neu, zum Beispiel nach einer Änderung."""

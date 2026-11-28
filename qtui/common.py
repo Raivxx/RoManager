@@ -2,10 +2,29 @@
 Zahlen- und Zeitformat. Alle Aufrufe gehen direkt an die Brücke (ram/bridge*.py)."""
 import time
 
-from PySide6.QtCore import Qt, QThread
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel,
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QThread
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsOpacityEffect, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSpinBox,
                                QVBoxLayout, QHBoxLayout)
+
+
+def fade_in(widget, ms=180):
+    """Blendet ein Widget sanft ein. Danach wird der Effekt entfernt, damit der Text scharf bleibt.
+    Ein laufender Einblend-Vorgang desselben Widgets wird vorher beendet."""
+    old = getattr(widget, "_fade_anim", None)
+    if old is not None:
+        old.stop()
+    eff = QGraphicsOpacityEffect(widget)
+    widget.setGraphicsEffect(eff)
+    anim = QPropertyAnimation(eff, b"opacity", widget)
+    anim.setDuration(ms)
+    anim.setStartValue(0.0)
+    anim.setEndValue(1.0)
+    anim.setEasingCurve(QEasingCurve.OutCubic)
+    anim.finished.connect(lambda: widget.setGraphicsEffect(None))
+    widget._fade_anim = anim
+    anim.start()
+    return anim
 
 
 def num(n) -> str:

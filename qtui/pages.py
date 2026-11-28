@@ -53,11 +53,20 @@ def card_list(on_join=None):
 
 
 class BasePage(QWidget):
-    def __init__(self, win):
+    def __init__(self, win, scroll=False):
         super().__init__()
         self.win = win
         self.bridge = win.bridge
-        self.outer = QVBoxLayout(self)
+        if scroll:
+            # Inhalt in einem Scroll-Bereich: sonst drückt das Layout bei kleinen Fenstern alles zusammen
+            # und Zeilen überlappen sich.
+            root = QVBoxLayout(self)
+            root.setContentsMargins(0, 0, 0, 0)
+            inner = QWidget()
+            self.outer = QVBoxLayout(inner)
+            root.addWidget(scroll_page(inner), 1)
+        else:
+            self.outer = QVBoxLayout(self)
         self.outer.setContentsMargins(24, 22, 24, 18)
         self.outer.setSpacing(14)
 
@@ -311,7 +320,7 @@ class StatCard(QFrame):
 
 class AfkPage(BasePage):
     def __init__(self, win):
-        super().__init__(win)
+        super().__init__(win, scroll=True)
         self.toggle = button("AFK starten", "primary")
         self.outer.addLayout(page_header("AFK-Modus", "Hält alle Roblox-Fenster mit einer harmlosen Taste in Bewegung"))
         hero = panel()
@@ -427,7 +436,7 @@ class AfkPage(BasePage):
 # ==================== Grafik ====================
 class GraphicsPage(BasePage):
     def __init__(self, win):
-        super().__init__(win)
+        super().__init__(win, scroll=True)
         self.ctrl = {}           # id -> (Schalter, Steuerelement)
         self.catalog = {}
         self.save_btn = button("Speichern")
