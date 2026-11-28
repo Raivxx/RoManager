@@ -123,9 +123,8 @@ class App(tk.Tk):
         tt = tk.Frame(head, bg=P["side"])
         tt.pack(side="left", padx=12)
         tk.Label(tt, text="Account Manager", bg=P["side"], fg=P["text"], font=FONT_B).pack(anchor="w")
-        tk.Label(tt, text="Roblox · Multi", bg=P["side"], fg=P["muted"], font=FONT_S).pack(anchor="w")
-        tk.Frame(side, bg=P["line"], height=1).pack(fill="x", padx=20, pady=(0, 12))
-        tk.Label(side, text="MENÜ", bg=P["side"], fg=P["muted"], font=FONT_S, anchor="w").pack(fill="x", padx=28, pady=(0, 4))
+        tk.Label(tt, text="Roblox-Accounts verwalten", bg=P["side"], fg=P["muted"], font=FONT_S).pack(anchor="w")
+        tk.Frame(side, bg=P["line"], height=1).pack(fill="x", padx=20, pady=(0, 10))
         self.nav, self.nav_bar = {}, {}
         for key, icon, text, _ in NAV:
             row = tk.Frame(side, bg=P["side"], cursor="hand2")
@@ -168,7 +167,7 @@ class App(tk.Tk):
             return
         from . import logic
         s = logic.account_stats(self.store.accounts)
-        self.side_stat.configure(text=f"{s['total']} Accounts\n{s['ok']} gültig · {s['expired']} abgelaufen")
+        self.side_stat.configure(text=f"{s['total']} Accounts\n{s['ok']} gültig, {s['expired']} abgelaufen")
 
     def show_page(self, name):
         page = self._page(name)
@@ -423,8 +422,8 @@ class App(tk.Tk):
             left = ""
             if a.next_at:
                 m, sec = divmod(max(0, int(a.next_at - time.time())), 60)
-                left = f" · nächster Druck {m}:{sec:02d}"
-            self.side_afk.configure(text=f"AFK aktiv · {a.windows} Fenster{left}", fg=OK)
+                left = f", nächster Druck in {m}:{sec:02d}"
+            self.side_afk.configure(text=f"AFK aktiv, {a.windows} Fenster{left}", fg=OK)
         else:
             self.side_afk.configure(text="AFK aus", fg=P["muted"])
 

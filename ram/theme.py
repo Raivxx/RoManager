@@ -4,7 +4,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 THEMES = {
-    "Dunkel": dict(bg="#16181d", side="#1f232b", card="#1f232b", card2="#272c36", line="#323846", text="#e8eaf0", muted="#8b93a7"),
+    "Dunkel": dict(bg="#13151a", side="#181b22", card="#1d2129", card2="#262b35", line="#2b303b", text="#eceef3", muted="#8a91a3"),
     "Mitternacht": dict(bg="#080a14", side="#0c0f1e", card="#121631", card2="#1b2145", line="#283064", text="#e6e9ff", muted="#8389b9"),
     "Wald": dict(bg="#0a100d", side="#0e1612", card="#14201a", card2="#1d2d24", line="#294236", text="#e3efe8", muted="#86a393"),
     "Rose": dict(bg="#120d14", side="#160f1b", card="#1f1625", card2="#2b2034", line="#3d2e48", text="#f3e9f7", muted="#a690b5"),
@@ -19,7 +19,7 @@ FONT, FONT_B, FONT_S = "RAMBody", "RAMBodyB", "RAMSmall"
 FONT_H2, FONT_T, FONT_BIG, FONT_MONO = "RAMH2", "RAMTitle", "RAMBig", "RAMMono"
 _FONTS = {
     FONT: ("Segoe UI", 10, "normal"), FONT_B: ("Segoe UI", 10, "bold"), FONT_S: ("Segoe UI", 9, "normal"),
-    FONT_H2: ("Segoe UI", 12, "bold"), FONT_T: ("Segoe UI", 20, "bold"), FONT_BIG: ("Segoe UI", 16, "bold"),
+    FONT_H2: ("Segoe UI", 12, "bold"), FONT_T: ("Segoe UI", 19, "bold"), FONT_BIG: ("Segoe UI", 16, "bold"),
     FONT_MONO: ("Consolas", 10, "normal"),
 }
 
@@ -93,9 +93,9 @@ def apply_ttk(root: tk.Tk):
     root.option_add("*TCombobox*Listbox.foreground", p["text"])
     root.option_add("*TCombobox*Listbox.selectBackground", p["accent"])
     st.configure("TCheckbutton", background=p["card"], foreground=p["text"])
-    st.configure("Treeview", background=p["card"], fieldbackground=p["card"], foreground=p["text"], rowheight=30, borderwidth=0)
+    st.configure("Treeview", background=p["card"], fieldbackground=p["card"], foreground=p["text"], rowheight=34, borderwidth=0)
     st.map("Treeview", background=[("selected", p["accent_d"])], foreground=[("selected", p["text"])])
-    st.configure("Treeview.Heading", background=p["card2"], foreground=p["muted"], font=FONT_B, relief="flat")
+    st.configure("Treeview.Heading", background=p["card"], foreground=p["muted"], font=FONT_S, relief="flat", padding=(8, 8))
     st.configure("Vertical.TScrollbar", background=p["card2"], arrowcolor=p["muted"], troughcolor=p["bg"], borderwidth=0)
     st.configure("Horizontal.TProgressbar", background=p["accent"], troughcolor=p["card2"], borderwidth=0, thickness=8)
     st.configure("Horizontal.TScale", background=p["card"], troughcolor=p["card2"])
@@ -142,7 +142,7 @@ class RButton(tk.Canvas):
         w = self.winfo_width() or int(self["width"])
         h = self.winfo_height() or int(self["height"])
         fill, fg = self._colors()
-        round_rect(self, 1, 1, w - 1, h - 1, 10, fill=fill, outline=fill)
+        round_rect(self, 1, 1, w - 1, h - 1, 8, fill=fill, outline=fill)
         self.create_text(w // 2, h // 2, text=self.text, fill=fg, font=self._f)
 
     def _set_hover(self, v):

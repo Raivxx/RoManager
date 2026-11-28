@@ -92,12 +92,12 @@ class AfkPage(Page):
         on = a.running
         self.dot.delete("all")
         self.dot.create_oval(2, 2, 16, 16, fill=OK if on else P["muted"], outline="")
-        self.state.configure(text="AKTIV" if on else "AUS")
+        self.state.configure(text="Läuft" if on else "Gestoppt")
         self.toggle_btn.kind = "danger" if on else "primary"
         self.toggle_btn.set_text("AFK stoppen" if on else "AFK starten")
         s = self.app.store.settings
-        self.cfg_lbl.configure(text=f"Taste: {s.get('afk_key')}   ·   Modus: {s.get('afk_mode')}   ·   "
-                                    f"zufällig alle {s.get('afk_min')}–{s.get('afk_max')} Min.")
+        self.cfg_lbl.configure(text=f"Taste {s.get('afk_key')}, Modus {s.get('afk_mode')}, "
+                                    f"zufällig alle {s.get('afk_min')} bis {s.get('afk_max')} Min.")
         self.stat_vals["win"].set(str(a.windows))
         self.stat_vals["count"].set(str(a.count))
         self.stat_vals["last"].set(time.strftime("%H:%M:%S", time.localtime(a.last)) if a.last else "–")
