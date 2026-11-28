@@ -22,6 +22,7 @@ SORTS = {"Name": "username", "Gruppe": "group", "Robux": "robux", "Zuletzt benut
 PUBLIC = ("user_id", "username", "display_name", "group", "status", "robux", "favorite", "last_used", "checked",
           "notes", "gfx_preset", "fps", "alias", "place_id")
 CHECK_TICK = 30  # Sekunden zwischen den Prüfungen des Hintergrund-Zählers
+RECENT_LAUNCH_S = 180  # Ein gerade gestarteter Account gilt so lange als offen (Roblox lädt noch)
 
 
 class Bridge(GamesApi, GraphicsApi, ToolsApi):
@@ -41,6 +42,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         self.check_report = None        # letztes Prüfergebnis, damit die Oberfläche es melden kann
         self._update_rel = None
         self.load_error = ""            # Fehler beim Entschlüsseln der Daten (wird im Sperrbildschirm gezeigt)
+        self._launched = {}             # user_id -> Zeitpunkt des letzten Starts in dieser Sitzung
 
     # ---------- Hilfen ----------
     def _find(self, uids):
@@ -481,10 +483,30 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
             name = next((g.get("name", "") for g in self.store.lib["games"] if g["place"] == place), "")
         return {"job": self.jobs.start("launch", lambda jb: self._launch_work(accs, place, job, data, name, jb))}
 
+    def _busy_accounts(self, accs):
+        """Accounts, deren Roblox schon offen ist: im Spiel laut Roblox oder gerade in dieser Sitzung gestartet."""
+        busy, now = set(), time.time()
+        for a in accs:
+            t = self._launched.get(a["user_id"])
+            if t and now - t < RECENT_LAUNCH_S:
+                busy.add(a["user_id"])
+        ids = [a["user_id"] for a in accs]
+        try:
+            pres = api.presence(accs[0]["cookie"], ids)
+        except (roblox.RobloxError, OSError, ValueError) as ex:
+            browser.log(f"Praesenz vor dem Start: {ex!r}")
+            return busy
+        self.presence.update(pres)
+        busy |= {uid for uid in ids if (pres.get(uid) or {}).get("type") == 2}
+        return busy
+
     def _launch_work(self, accs, place, job, data, name, jb):
         s = self.store.settings
         delay, jitter = int(s.get("launch_delay", 8)), int(s.get("launch_jitter", 0))
         notes, started, error = [], [], ""
+        busy = self._busy_accounts(accs)
+        skipped = [a["username"] for a in accs if a["user_id"] in busy]
+        accs = [a for a in accs if a["user_id"] not in busy]
         for i, a in enumerate(accs):
             if jb.cancelled():
                 break
@@ -499,6 +521,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
                 error = str(ex)
                 break
             a["last_used"] = int(time.time())
+            self._launched[a["user_id"]] = time.time()
             started.append(a["username"])
             if i < len(accs) - 1:
                 wait = delay + (random.uniform(0, jitter) if jitter else 0)
@@ -509,7 +532,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         self.store.save()
         if started:
             self.store.add_history(started, place, job, name)
-        return {"started": started, "notes": sorted(set(notes)), "error": error}
+        return {"started": started, "notes": sorted(set(notes)), "error": error, "skipped": skipped}
 
     # ---------- Einstellungen ----------
     def settings_schema(self):

@@ -24,6 +24,21 @@ class BridgeTest(unittest.TestCase):
     def setUp(self):
         self.b = Bridge(make_store([dict(a) for a in ACCS]))
 
+    def test_busy_accounts_in_game_or_just_started_are_skipped(self):
+        import time
+        from ram import api
+        orig = api.presence
+        api.presence = lambda cookie, ids: {1: {"type": 2}, 3: {"type": 1}}
+        try:
+            self.assertEqual(self.b._busy_accounts(self.b._find([1, 3])), {1})
+            self.b._launched[3] = time.time()
+            self.assertEqual(self.b._busy_accounts(self.b._find([1, 3])), {1, 3})
+            self.b._launched[3] = time.time() - 10_000
+            api.presence = lambda cookie, ids: {}
+            self.assertEqual(self.b._busy_accounts(self.b._find([1, 3])), set())
+        finally:
+            api.presence = orig
+
     def test_account_place_saved_and_validated(self):
         self.assertEqual(self.b.set_account_place([1], " 7711635737 "), {"ok": True})
         acc = self.b.store.find(1)

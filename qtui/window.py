@@ -543,12 +543,16 @@ class MainWindow(QMainWindow):
             return self.toast("Start abgebrochen", "warn")
         r = st.get("result") or {}
         started = r.get("started") or []
+        skipped = r.get("skipped") or []
         notes = r.get("notes") or []
         if r.get("error"):
             return self.toast(f"{len(started)} gestartet – dann Fehler: {r['error']}", "error", 7000)
         if not started:
+            if skipped:
+                return self.toast(f"Nichts gestartet – schon offen: {', '.join(skipped[:4])}", "warn", 6000)
             return self.toast("Nichts gestartet", "ok")
-        text = f"{len(started)} Account(s) gestartet" + (f" – {notes[0]}" if notes else "")
+        skip_note = f" · schon offen, übersprungen: {len(skipped)}" if skipped else ""
+        text = f"{len(started)} Account(s) gestartet{skip_note}" + (f" – {notes[0]}" if notes else "")
         self.toast(text, "warn" if notes else "ok", 6000 if notes else None)
 
     def closeEvent(self, event):
