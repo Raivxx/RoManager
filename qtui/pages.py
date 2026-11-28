@@ -1072,6 +1072,10 @@ class SettingsPage(BasePage):
             add("Jetzt einmal drücken", lambda: self.win.pages["afk"].press_now())
         if title == "Protokoll":
             add("Protokoll öffnen", lambda: self.win.pages["tools"].open_target("log"))
+        if title == "Roblox":
+            add("Roblox-Version prüfen", self.check_roblox)
+            add("Roblox-Seite öffnen (Update)", lambda: self.bridge.roblox_update_page())
+            add("Eigene Datei wählen…", self.pick_custom_exe)
         row.addStretch(1)
         return row
 
@@ -1085,6 +1089,24 @@ class SettingsPage(BasePage):
             return self.win.toast(res.get("error", "Passwort nicht gesetzt"), "error", 6000)
         self.draft["use_password"] = True
         self.win.toast("Passwort gesetzt – „Speichern“ nicht vergessen", "info", 5000)
+
+    def check_roblox(self):
+        res = self.bridge.roblox_check()
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Prüfung fehlgeschlagen"), "error", 6000)
+        if res.get("installed"):
+            self.win.toast(f"Neueste Roblox-Version ({res['latest']}) ist installiert", "ok", 6000)
+        else:
+            self.win.toast(f"Neue Roblox-Version {res['latest']} – Roblox lädt sie beim nächsten Start", "warn", 7000)
+
+    def pick_custom_exe(self):
+        path = self.win.pick_path("open", ["Roblox-Player (*.exe)"])
+        if not path:
+            return
+        self.draft["roblox_custom_exe"] = path
+        self.draft["roblox_version"] = "custom"
+        self.win.toast("Datei gesetzt – „Speichern“ nicht vergessen", "info", 5000)
+        self.render_category()
 
     def reset_settings(self):
         if not confirm(self, "Zurücksetzen", "Alle Einstellungen auf Standard setzen?\n"

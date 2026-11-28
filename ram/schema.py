@@ -65,6 +65,13 @@ _ITEMS = [
         ("rate_retries", "int", "Wiederholungen bei Rate-Limit", "Wie oft bei „zu viele Anfragen“ erneut versucht wird.", (0, 6), False),
         ("proxy", "text", "Proxy", "Optional, z. B. http://host:port. Wirkt nach einem Neustart.", None, False),
     ]),
+    ("Roblox", [
+        ("roblox_version", "choice", "Roblox-Version",
+         "Automatisch: Roblox wählt die neueste Version. Eine feste Version wird direkt gestartet (experimentell).",
+         [["Automatisch", "auto"], ["Eigene Datei", "custom"]], False),
+        ("roblox_custom_exe", "text", "Eigene RobloxPlayerBeta.exe",
+         "Pfad zur Datei, wenn du „Eigene Datei“ wählst. Nur mit dieser Auswahl aktiv.", None, False),
+    ]),
     ("Backup & Daten", [
         ("auto_backup", "bool", "Automatisch sichern", "Stündliche Sicherung der Accounts-Datei.", None, False),
         ("backup_keep", "int", "Anzahl Sicherungen", "Ältere automatische Sicherungen werden gelöscht.", (1, 50), False),
@@ -75,8 +82,12 @@ _ITEMS = [
 ]
 
 
-def schema(updates: bool = True) -> list:
-    """Gliederung für die Oberfläche. Ohne Updates fallen die Update-Schalter weg."""
+ROBLOX_VERSION_KEY = "roblox_version"
+
+
+def schema(updates: bool = True, versions: list | None = None) -> list:
+    """Gliederung für die Oberfläche. Ohne Updates fallen die Update-Schalter weg.
+    versions: Auswahl [[Anzeige, Wert], …] für die Roblox-Version (kommt aus den installierten Versionen)."""
     out = []
     for title, items in _ITEMS:
         rows = []
@@ -87,20 +98,20 @@ def schema(updates: bool = True) -> list:
             if kind == "int":
                 row["min"], row["max"] = extra
             elif kind == "choice":
-                row["choices"] = extra
+                row["choices"] = versions if (key == ROBLOX_VERSION_KEY and versions) else extra
             rows.append(row)
         out.append({"title": title, "items": rows})
     return out
 
 
-def keys(updates: bool = True) -> dict:
+def keys(updates: bool = True, versions: list | None = None) -> dict:
     """Schlüssel -> Art, nur für die erlaubten Felder."""
-    return {row["key"]: row for cat in schema(updates) for row in cat["items"]}
+    return {row["key"]: row for cat in schema(updates, versions) for row in cat["items"]}
 
 
-def validate(values: dict, updates: bool = True) -> dict:
+def validate(values: dict, updates: bool = True, versions: list | None = None) -> dict:
     """Prüft die Werte aus der Oberfläche. Gibt nur bekannte Schlüssel zurück, sonst ValueError."""
-    rules = keys(updates)
+    rules = keys(updates, versions)
     clean = {}
     for key, value in (values or {}).items():
         row = rules.get(key)

@@ -16,6 +16,8 @@ LIBRARY_FILE = os.path.join(APPDIR, "Library.json")
 BACKUP_DIR = os.path.join(APPDIR, "backups")
 
 DEFAULT_SETTINGS = {
+    "roblox_version": "auto",
+    "roblox_custom_exe": "",
     "multi_roblox": False,
     "use_password": False,
     "default_place_id": "",

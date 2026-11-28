@@ -60,6 +60,40 @@ class BridgeTest(unittest.TestCase):
         st3.load()
         self.assertEqual(len(st3.accounts), 1)
 
+    def _fake_roblox(self):
+        from ram import rbxsettings
+        root = tempfile.mkdtemp()
+        for name in ("version-aaa", "version-bbb"):
+            d = os.path.join(root, "Versions", name)
+            os.makedirs(d)
+            open(os.path.join(d, "RobloxPlayerBeta.exe"), "w").close()
+        orig = rbxsettings.roblox_dir
+        rbxsettings.roblox_dir = lambda: root
+        self.addCleanup(setattr, rbxsettings, "roblox_dir", orig)
+        return root
+
+    def test_roblox_version_choice_and_exe(self):
+        self._fake_roblox()
+        names = [v["name"] for v in self.b.roblox_versions()]
+        self.assertEqual(set(names), {"version-aaa", "version-bbb"})
+        choices = [v for _l, v in self.b._version_choices()]
+        self.assertEqual(choices[0], "auto")
+        self.assertIn("version-aaa", choices)
+        self.assertEqual(self.b._roblox_exe(), None)            # Standard: Automatisch
+        self.b.store.settings["roblox_version"] = "version-aaa"
+        self.assertTrue(self.b._roblox_exe().endswith("RobloxPlayerBeta.exe"))
+        self.b.store.settings["roblox_version"] = "custom"
+        self.b.store.settings["roblox_custom_exe"] = "/gibt/es/nicht.exe"
+        self.assertIsNone(self.b._roblox_exe())                  # eigene Datei fehlt -> Automatik
+
+    def test_settings_save_keeps_uninstalled_version_valid(self):
+        self._fake_roblox()
+        self.b.store.settings["roblox_version"] = "version-alt"   # nicht mehr installiert
+        res = self.b.settings_save({"roblox_version": "version-alt", "multi_roblox": False})
+        self.assertTrue(res["ok"], res)
+        res = self.b.settings_save({"roblox_version": "version-gibtsnicht"})
+        self.assertFalse(res["ok"])
+
     def test_account_place_saved_and_validated(self):
         self.assertEqual(self.b.set_account_place([1], " 7711635737 "), {"ok": True})
         acc = self.b.store.find(1)

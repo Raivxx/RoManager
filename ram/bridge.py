@@ -510,6 +510,9 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         busy = self._busy_accounts(accs)
         skipped = [a["username"] for a in accs if a["user_id"] in busy]
         accs = [a for a in accs if a["user_id"] not in busy]
+        exe = self._roblox_exe()
+        if exe is None and (s.get("roblox_version") or "auto") not in ("auto",):
+            notes.append("feste Version nicht gefunden – Roblox startet die neueste Version")
         for i, a in enumerate(accs):
             if jb.cancelled():
                 break
@@ -519,7 +522,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
             except OSError as ex:
                 browser.log(f"Einstellungen: {ex!r}")
             try:
-                roblox.launch(a["cookie"], place or a.get("place_id", ""), job, jb.ask, data)
+                roblox.launch(a["cookie"], place or a.get("place_id", ""), job, jb.ask, data, exe=exe)
             except roblox.RobloxError as ex:
                 error = str(ex)
                 break
@@ -538,8 +541,57 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         return {"started": started, "notes": sorted(set(notes)), "error": error, "skipped": skipped}
 
     # ---------- Einstellungen ----------
+    def roblox_versions(self) -> list:
+        """Installierte Roblox-Player-Versionen, neueste zuerst."""
+        found = []
+        for exe in flags.settings_files(rbxsettings.roblox_dir()):
+            folder = os.path.dirname(exe)
+            try:
+                modified = os.path.getmtime(exe)
+            except OSError:
+                continue
+            found.append({"name": os.path.basename(folder), "path": exe, "modified": int(modified)})
+        return sorted(found, key=lambda v: v["modified"], reverse=True)
+
+    def _version_choices(self) -> list:
+        """Auswahl für die Einstellung Roblox-Version: Automatisch, installierte Versionen, eigene Datei."""
+        out = [["Automatisch", "auto"]]
+        out += [[v["name"], v["name"]] for v in self.roblox_versions()]
+        out.append(["Eigene Datei", "custom"])
+        cur = self.store.settings.get("roblox_version") or "auto"
+        if cur not in {v for _label, v in out}:
+            # gespeicherte Version ist nicht mehr installiert: trotzdem auswählbar lassen, sonst scheitert das Speichern
+            out.insert(1, [f"{cur} (nicht installiert)", cur])
+        return out
+
+    def _roblox_exe(self):
+        """Feste Player-Datei für den Start, oder None (dann startet Roblox die neueste Version selbst)."""
+        s = self.store.settings
+        choice = s.get("roblox_version") or "auto"
+        if choice == "auto":
+            return None
+        if choice == "custom":
+            path = (s.get("roblox_custom_exe") or "").strip()
+        else:
+            path = os.path.join(rbxsettings.roblox_dir(), "Versions", choice, "RobloxPlayerBeta.exe")
+        return path if path and os.path.isfile(path) else None
+
+    def roblox_check(self):
+        """Fragt Roblox nach der neuesten Version und sagt, ob sie schon installiert ist."""
+        try:
+            latest = roblox.latest_client_version()
+        except roblox.RobloxError as ex:
+            return {"ok": False, "error": str(ex)}
+        names = [v["name"] for v in self.roblox_versions()]
+        return {"ok": True, "latest": latest, "installed": latest in names, "count": len(names)}
+
+    def roblox_update_page(self):
+        """Öffnet die offizielle Roblox-Seite. Roblox aktualisiert sich beim Start selbst."""
+        webbrowser.open("https://www.roblox.com/download")
+        return {"ok": True}
+
     def settings_schema(self):
-        return {"categories": schema.schema(self.updates)}
+        return {"categories": schema.schema(self.updates, self._version_choices())}
 
     def settings_values(self):
         s = self.store.settings
@@ -550,7 +602,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
 
     def settings_save(self, values, kill_multi=False):
         try:
-            clean = schema.validate(values or {}, self.updates)
+            clean = schema.validate(values or {}, self.updates, self._version_choices())
         except ValueError as ex:
             return {"ok": False, "error": str(ex)}
         s = self.store.settings

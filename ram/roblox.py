@@ -301,7 +301,24 @@ def build_launch_uri(ticket, place_id, job_id="", access_code="", link_code="", 
             f"+browsertrackerid:{bt}+robloxLocale:en_us+gameLocale:en_us+channel:+LaunchExp:InApp")
 
 
-def launch(cookie, place_id, job_id="", confirm=None, data=""):
+def latest_client_version() -> str:
+    """Neueste Windows-Player-Version laut Roblox, z. B. version-0123abcd."""
+    import json
+    import urllib.request
+    req = urllib.request.Request("https://clientsettings.roblox.com/v2/client-version/WindowsPlayer",
+                                 headers={"User-Agent": "RobloxAccountManager"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.loads(r.read().decode("utf-8"))
+    except (OSError, ValueError) as ex:
+        raise RobloxError(f"Roblox-Version nicht abrufbar: {ex}")
+    version = str(data.get("clientVersionUpload") or "")
+    if not version:
+        raise RobloxError("Roblox hat keine Version gemeldet")
+    return version
+
+
+def launch(cookie, place_id, job_id="", confirm=None, data="", exe=None):
     """job_id darf eine Job-ID ODER ein Private-Server-Link sein (wie beim Original-Account-Manager).
     confirm(text)->bool wird gefragt, falls Private-Server-Einladungen fuer den Account gesperrt sind."""
     place_id, job_id = str(place_id).strip(), (job_id or "").strip()
@@ -324,6 +341,10 @@ def launch(cookie, place_id, job_id="", confirm=None, data=""):
     uri = build_launch_uri(get_auth_ticket(cookie), place_id, job_id, access, link, launch_data)
     if sys.platform != "win32":
         raise RobloxError("Starten ist nur unter Windows moeglich")
+    if exe:
+        import subprocess
+        subprocess.Popen([exe, uri], close_fds=True)  # feste Version: direkt den Player starten
+        return
     os.startfile(uri)  # noqa
 
 
