@@ -96,17 +96,16 @@ class SettingsPage(Page):
         RButton(bottom, "Verwerfen", lambda: self.app.rebuild("settings"), "ghost").pack(side="right", padx=8)
 
         body = ttk.Frame(self)
-        body.pack(fill="both", expand=True, padx=28, pady=(0, 12))
-        nav = ttk.Frame(body, width=220)
-        nav.pack(side="left", fill="y")
-        nav.pack_propagate(False)
+        body.pack(fill="both", expand=True, padx=18, pady=(0, 12))
+        nav = ttk.Frame(body)
+        nav.pack(side="top", fill="x")
         self.cat_btns = {}
         for title, icon, _items in SCHEMA:
-            b = RButton(nav, title, lambda t=title: self.show_cat(t), "chip", bg=P["bg"], padx=14, pady=10)
-            b.pack(fill="x", pady=2)
+            b = RButton(nav, title, lambda t=title: self.show_cat(t), "chip", bg=P["bg"], padx=11, pady=7)
+            b.pack(side="left", padx=(0, 5), pady=(0, 8))
             self.cat_btns[title] = b
         self.content = tk.Frame(body, bg=P["bg"])
-        self.content.pack(side="left", fill="both", expand=True, padx=(20, 0))
+        self.content.pack(side="top", fill="both", expand=True)
         self.current = None
         self.show_cat(SCHEMA[0][0])
 

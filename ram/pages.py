@@ -30,7 +30,7 @@ class Page(ttk.Frame):
     def header(self):
         """Kopfzeile mit Titel; gibt den Bereich rechts fuer Buttons zurueck."""
         h = ttk.Frame(self)
-        h.pack(fill="x", padx=28, pady=(22, 12))
+        h.pack(fill="x", padx=18, pady=(18, 10))
         left = ttk.Frame(h)
         left.pack(side="left")
         ttk.Label(left, text=self.title, style="Title.TLabel").pack(anchor="w")
@@ -42,7 +42,7 @@ class Page(ttk.Frame):
 
     def toolbar(self):
         b = ttk.Frame(self)
-        b.pack(fill="x", padx=28, pady=(0, 12))
+        b.pack(fill="x", padx=18, pady=(0, 10))
         return b
 
 

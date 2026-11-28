@@ -4,13 +4,14 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 THEMES = {
-    "Dunkel": dict(bg="#0d0e12", side="#101216", card="#15171d", card2="#1d2028", line="#23262f", text="#eceef3", muted="#7f8696"),
+    # Near-black surfaces and a crisp cyan accent follow the supplied reference video.
+    "Dunkel": dict(bg="#08090b", side="#090a0c", card="#0e1013", card2="#17191d", line="#282a2e", text="#e8e9eb", muted="#777a80"),
     "Mitternacht": dict(bg="#080a14", side="#0c0f1e", card="#121631", card2="#1b2145", line="#283064", text="#e6e9ff", muted="#8389b9"),
     "Wald": dict(bg="#0a100d", side="#0e1612", card="#14201a", card2="#1d2d24", line="#294236", text="#e3efe8", muted="#86a393"),
     "Rose": dict(bg="#120d14", side="#160f1b", card="#1f1625", card2="#2b2034", line="#3d2e48", text="#f3e9f7", muted="#a690b5"),
     "Hell": dict(bg="#eef1f7", side="#ffffff", card="#ffffff", card2="#f1f4f9", line="#dde2ea", text="#151923", muted="#667085"),
 }
-ACCENTS = {"Blau": "#4c8dff", "Violett": "#7c6cff", "Grün": "#34c77b", "Pink": "#ff5c9a",
+ACCENTS = {"Blau": "#18b9d5", "Violett": "#7c6cff", "Grün": "#34c77b", "Pink": "#ff5c9a",
            "Orange": "#ff9248", "Türkis": "#2cc4c4", "Rot": "#ef5350"}
 OK, BAD, WARN = "#34c77b", "#ef5350", "#f0a030"
 
@@ -83,8 +84,8 @@ def apply_ttk(root: tk.Tk):
     st.configure("H2.TLabel", background=p["card"], foreground=p["text"], font=FONT_H2)
     st.configure("TButton", background=p["card2"], foreground=p["text"], borderwidth=0, padding=(12, 7))
     st.map("TButton", background=[("active", p["hover"])])
-    st.configure("TEntry", fieldbackground=p["card2"], foreground=p["text"], insertcolor=p["text"], padding=8,
-                 borderwidth=0, bordercolor=p["card2"], lightcolor=p["card2"], darkcolor=p["card2"])
+    st.configure("TEntry", fieldbackground=p["card"], foreground=p["text"], insertcolor=p["text"], padding=(10, 8),
+                 borderwidth=1, bordercolor=p["line"], lightcolor=p["line"], darkcolor=p["line"])
     st.configure("TSpinbox", fieldbackground=p["card2"], foreground=p["text"], arrowcolor=p["text"], padding=6, borderwidth=0)
     st.configure("TCombobox", fieldbackground=p["card2"], foreground=p["text"], arrowcolor=p["text"], padding=7,
                  borderwidth=0, selectbackground=p["card2"], selectforeground=p["text"])
@@ -93,9 +94,9 @@ def apply_ttk(root: tk.Tk):
     root.option_add("*TCombobox*Listbox.foreground", p["text"])
     root.option_add("*TCombobox*Listbox.selectBackground", p["accent"])
     st.configure("TCheckbutton", background=p["card"], foreground=p["text"])
-    st.configure("Treeview", background=p["card"], fieldbackground=p["card"], foreground=p["text"], rowheight=34, borderwidth=0)
+    st.configure("Treeview", background=p["bg"], fieldbackground=p["bg"], foreground=p["text"], rowheight=38, borderwidth=0)
     st.map("Treeview", background=[("selected", p["accent_d"])], foreground=[("selected", p["text"])])
-    st.configure("Treeview.Heading", background=p["card"], foreground=p["muted"], font=FONT_S, relief="flat", padding=(8, 8))
+    st.configure("Treeview.Heading", background=p["bg"], foreground=p["muted"], font=FONT_S, relief="flat", padding=(10, 9))
     st.configure("Vertical.TScrollbar", background=p["card2"], arrowcolor=p["muted"], troughcolor=p["bg"], borderwidth=0)
     st.configure("Horizontal.TProgressbar", background=p["accent"], troughcolor=p["card2"], borderwidth=0, thickness=8)
     st.configure("Horizontal.TScale", background=p["card"], troughcolor=p["card2"])
@@ -142,7 +143,7 @@ class RButton(tk.Canvas):
         w = self.winfo_width() or int(self["width"])
         h = self.winfo_height() or int(self["height"])
         fill, fg = self._colors()
-        round_rect(self, 1, 1, w - 1, h - 1, 8, fill=fill, outline=fill)
+        round_rect(self, 1, 1, w - 1, h - 1, 6, fill=fill, outline=fill)
         self.create_text(w // 2, h // 2, text=self.text, fill=fg, font=self._f)
 
     def _set_hover(self, v):

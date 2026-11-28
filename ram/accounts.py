@@ -10,11 +10,11 @@ from .theme import BAD, FONT, FONT_B, FONT_BIG, FONT_H2, FONT_S, OK, P, RButton,
 from .widgets import Avatar, ProgressDialog, ask_choice, card
 
 COLUMNS = (  # id, Überschrift, Breite, Ausrichtung
-    ("name", "Name", 230, "w"),
-    ("group", "Gruppe", 130, "w"),
-    ("status", "Status", 110, "w"),
-    ("robux", "Robux", 110, "e"),
-    ("activity", "Aktivität", 240, "w"),
+    ("name", "Name", 180, "w"),
+    ("group", "Gruppe", 95, "w"),
+    ("status", "Status", 82, "w"),
+    ("robux", "Robux", 74, "e"),
+    ("activity", "Aktivität", 160, "w"),
 )
 
 SORTS = {"Name": "username", "Gruppe": "group", "Robux": "robux", "Zuletzt benutzt": "last",
@@ -31,19 +31,27 @@ class AccountsPage(Page):
         self._ctx = None
         self._build_header()
         self._build_toolbar()
-        body = ttk.Frame(self)
-        body.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+        body = tk.Frame(self, bg=P["line"])
+        body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        body.grid_rowconfigure(0, weight=1)
+        body.grid_columnconfigure(0, weight=1)
         self._build_list(body)
-        side = ttk.Frame(body, width=340)
-        side.pack(side="left", fill="y", padx=(18, 0))
-        side.pack_propagate(False)
+        tk.Frame(body, bg=P["line"], width=1).grid(row=0, column=1, sticky="ns")
+        side = tk.Frame(body, width=330, bg=P["bg"])
+        side.grid(row=0, column=2, sticky="nsew", padx=(1, 0))
+        side.grid_propagate(False)
         self._build_details(side)
         self._build_launch(side)
+        self._search_hint = "Konten filtern…"
+        self.search_entry.bind("<FocusIn>", lambda _e: self._clear_search_hint())
+        self.search_entry.bind("<FocusOut>", lambda _e: self._restore_search_hint())
+        self.search_entry.insert(0, self._search_hint)
+        self.search_entry.configure(foreground=P["muted"])
         self.refresh_list()
 
     def _build_list(self, parent):
         box = ttk.Frame(parent)
-        box.pack(side="left", fill="both", expand=True)
+        box.grid(row=0, column=0, sticky="nsew")
         self.tree = ttk.Treeview(box, columns=[c[0] for c in COLUMNS], show="headings", selectmode="extended")
         for cid, text, width, anchor in COLUMNS:
             self.tree.heading(cid, text=text, anchor="w" if anchor == "w" else "e")
@@ -63,13 +71,8 @@ class AccountsPage(Page):
 
     # ---------------- Aufbau ----------------
     def _build_header(self):
-        top = ttk.Frame(self)
-        top.pack(fill="x", padx=18, pady=(14, 10))
-        right = ttk.Frame(top)
-        right.pack(side="right")
-        RButton(right, "Alle starten", lambda: self.app.start_all(), "ghost").pack(side="left", padx=(0, 8))
-        self.add_btn = RButton(right, "+ Hinzufügen", self.add_menu, "primary")
-        self.add_btn.pack(side="left")
+        self.headerbar = tk.Frame(self, bg=P["bg"])
+        self.headerbar.pack(fill="x", padx=14, pady=(10, 9))
 
     def add_menu(self):
         """Ein Menü für alle Wege, Accounts hinzuzufügen."""
@@ -86,46 +89,57 @@ class AccountsPage(Page):
             m.grab_release()
 
     def _build_toolbar(self):
-        bar = ttk.Frame(self)
-        bar.pack(fill="x", padx=18, pady=(0, 12))
+        bar = self.headerbar
         self.search = tk.StringVar()
         self.search.trace_add("write", lambda *_: self.refresh_list())
-        self.search_entry = ttk.Entry(bar, textvariable=self.search, width=26)
-        self.search_entry.pack(side="left")
+        self.search_entry = ttk.Entry(bar, textvariable=self.search, width=24)
+        self.search_entry.pack(side="left", ipady=2)
         self.filter = tk.StringVar(value="Alle")
         self.cb = ttk.Combobox(bar, textvariable=self.filter, state="readonly", width=16)
-        self.cb.pack(side="left", padx=8)
+        self.cb.pack(side="left", padx=(7, 5), ipady=1)
         self.cb.bind("<<ComboboxSelected>>", lambda e: self.refresh_list())
         self.sort = tk.StringVar(value="Gruppe")
-        cs = ttk.Combobox(bar, textvariable=self.sort, values=list(SORTS), state="readonly", width=16)
-        cs.pack(side="left")
+        cs = ttk.Combobox(bar, textvariable=self.sort, values=list(SORTS), state="readonly", width=13)
+        cs.pack(side="left", ipady=1)
         cs.bind("<<ComboboxSelected>>", lambda e: self.refresh_list())
-        RButton(bar, "Umkehren", self.flip_sort, "ghost", padx=10).pack(side="left", padx=(6, 0))
         actions = ttk.Frame(bar)
         actions.pack(side="right")
-        for text, cmd, kind in (("Beitreten", self.join, "primary"), ("Prüfen", self.check_selected, "ghost"),
-                                ("Aktivität", self.refresh_presence, "ghost"), ("★ Favorit", self.toggle_fav, "ghost"),
-                                ("Entfernen", self.remove_selected, "danger")):
-            RButton(actions, text, cmd, kind).pack(side="left", padx=(8, 0))
+        RButton(bar, "↕", self.flip_sort, "ghost", padx=9, pady=7, width=34).pack(side="left", padx=(5, 0))
+        for text, cmd, kind, width in (("▶ Start", self.join, "primary", 68), ("Prüfen", self.check_selected, "ghost", 58),
+                                       ("Aktiv.", self.refresh_presence, "ghost", 52), ("★", self.toggle_fav, "ghost", 32),
+                                       ("Entf.", self.remove_selected, "danger", 46), ("Alle", self.app.start_all, "ghost", 44)):
+            RButton(actions, text, cmd, kind, padx=6, pady=7, width=width).pack(side="left", padx=(5, 0))
+        self.add_btn = RButton(actions, "+ Hinzufügen", self.add_menu, "default", padx=9, pady=7, width=102)
+        self.add_btn.pack(side="left", padx=(7, 0))
+
+    def _clear_search_hint(self):
+        if self.search.get() == self._search_hint:
+            self.search_entry.delete(0, "end")
+            self.search_entry.configure(foreground=P["text"])
+
+    def _restore_search_hint(self):
+        if not self.search.get():
+            self.search_entry.insert(0, self._search_hint)
+            self.search_entry.configure(foreground=P["muted"])
 
     def _build_details(self, side):
         c = card(side)
-        c.pack(fill="x")
+        c.pack(fill="both", expand=True)
         inner = tk.Frame(c, bg=P["card"], padx=18, pady=18)
-        inner.pack(fill="x")
-        self.av = Avatar(inner, "?", 88)
+        inner.place(relx=0.5, rely=0.5, anchor="center")
+        self.av = Avatar(inner, "?", 52)
         self.av.pack()
         self.d_name = tk.Label(inner, bg=P["card"], fg=P["text"], font=FONT_H2, text="Wähle ein Konto")
-        self.d_name.pack(pady=(12, 0))
+        self.d_name.pack(pady=(10, 0))
         self.d_sub = tk.Label(inner, bg=P["card"], fg=P["muted"], font=FONT_S, text="")
         self.d_sub.pack()
         self.d_stats = tk.Label(inner, bg=P["card"], fg=P["text"], font=FONT, justify="left", anchor="w", text="")
-        self.d_stats.pack(fill="x", pady=(14, 0))
+        self.d_stats.pack(fill="x", pady=(10, 0))
 
     def _build_launch(self, side):
         s = self.app.store.settings
         c = card(side)
-        c.pack(fill="x", pady=(14, 0))
+        self.launch_card = c
         inner = tk.Frame(c, bg=P["card"], padx=18, pady=16)
         inner.pack(fill="x")
         tk.Label(inner, text="Spiel starten", bg=P["card"], fg=P["text"], font=FONT_H2).pack(anchor="w")
@@ -189,7 +203,8 @@ class AccountsPage(Page):
         if self.filter.get() not in self.cb["values"]:
             self.filter.set("Alle")
         pres = self.app.presence
-        shown = [a for a in accs if logic.account_matches(a, self.search.get(), self.filter.get())]
+        query = "" if self.search.get() == getattr(self, "_search_hint", None) else self.search.get()
+        shown = [a for a in accs if logic.account_matches(a, query, self.filter.get())]
         keep = set(self.tree.selection())
         self.tree.delete(*self.tree.get_children())
         ordered = logic.sort_accounts(shown, SORTS.get(self.sort.get(), "username"), self.sort_rev, pres)
@@ -221,11 +236,13 @@ class AccountsPage(Page):
     def show_details(self):
         sel = self.selected()
         if not sel:
+            self.launch_card.pack_forget()
             self.av.set("?")
             self.d_name.configure(text="Wähle ein Konto")
             self.d_sub.configure(text="")
             self.d_stats.configure(text="Wähle ein Konto in der Liste.\nStrg oder Umschalt wählt mehrere aus.")
             return
+        self.launch_card.pack(fill="x", pady=(10, 0))
         if len(sel) > 1:
             self.av.set("+")
             self.d_name.configure(text=f"{len(sel)} Accounts gewählt")

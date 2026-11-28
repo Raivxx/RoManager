@@ -10,7 +10,7 @@ from .gfxpage import GraphicsPage
 from .pages import GamesPage, HistoryPage, ServersPage, ToolsPage
 from .settingspage import SettingsPage
 from .storage import Store, StorageError
-from .theme import BAD, FONT, FONT_B, FONT_BIG, FONT_S, FONT_T, OK, P, RButton, Toast, apply_ttk, init_fonts, set_theme
+from .theme import BAD, FONT, FONT_B, FONT_BIG, FONT_S, FONT_T, OK, P, RButton, Toast, WARN, apply_ttk, init_fonts, set_theme
 from .firstrun import ask_setup
 from .resources import resource_path
 from .widgets import card
@@ -59,8 +59,8 @@ class App(tk.Tk):
             self.iconbitmap(resource_path("assets", "app.ico"))
         except tk.TclError:
             pass
-        self.geometry(s.get("geometry") or "1320x820")
-        self.minsize(1100, 680)
+        self.geometry(s.get("geometry") or "1180x760")
+        self.minsize(980, 640)
         self.status = tk.StringVar(value="Bereit")
         self.presence = {}
         self.pages = {}
@@ -113,56 +113,64 @@ class App(tk.Tk):
                 self._logo = tk.PhotoImage(file=resource_path("assets", "logo.png"))
             except tk.TclError:
                 self._logo = None
-        # Obere Leiste: Marke, Seiten, Einstellungen und Sperre
-        top = tk.Frame(self, bg=P["side"])
+        # Schlanke Kopfzeile; Seiten liegen in einem Menü, damit die Konten-Werkzeuge
+        # in einer einzigen Leiste Platz haben.
+        top = tk.Frame(self, bg=P["bg"])
         top.pack(side="top", fill="x")
         tk.Frame(top, bg=P["line"], height=1).pack(side="bottom", fill="x")
-        brand = tk.Frame(top, bg=P["side"])
-        brand.pack(side="left", padx=(16, 14), pady=9)
+        brand = tk.Frame(top, bg=P["bg"])
+        brand.pack(side="left", padx=(16, 14), pady=10)
         if self._logo is not None:
-            tk.Label(brand, image=self._logo, bg=P["side"], bd=0).pack(side="left")
-        tk.Label(brand, text="Account Manager", bg=P["side"], fg=P["text"], font=FONT_B).pack(side="left", padx=(10, 0))
+            tk.Label(brand, image=self._logo, bg=P["bg"], bd=0).pack(side="left")
+        tk.Label(brand, text="Roblox Account Manager", bg=P["bg"], fg=P["text"], font=FONT_B).pack(side="left", padx=(10, 0))
         self.nav = {}
-        pages = tk.Frame(top, bg=P["side"])
-        pages.pack(side="left", padx=(6, 0))
-        for key, _icon, text, _ in NAV:
-            if key == "settings":
-                continue
-            btn = RButton(pages, text, lambda k=key: self.show_page(k), "chip", bg=P["side"], padx=11, pady=6)
-            btn.pack(side="left", padx=2)
-            self.nav[key] = btn
-        right = tk.Frame(top, bg=P["side"])
+        pages = tk.Frame(top, bg=P["bg"])
+        pages.pack(side="left", padx=(8, 0))
+        self.page_btn = RButton(pages, "☰  Seiten", self.open_page_menu, "default", bg=P["bg"], padx=12, pady=6, width=148)
+        self.page_btn.pack(side="left")
+        right = tk.Frame(top, bg=P["bg"])
         right.pack(side="right", padx=14)
-        self.nav["settings"] = RButton(right, "Einstellungen", lambda: self.show_page("settings"), "chip",
-                                       bg=P["side"], padx=11, pady=6)
+        self.nav["settings"] = RButton(right, "⚙", lambda: self.show_page("settings"), "ghost",
+                                       bg=P["bg"], padx=10, pady=6)
         self.nav["settings"].pack(side="right")
-        self.lock_btn = RButton(right, "Jetzt sperren", self.lock, "ghost", bg=P["side"], pady=6)
+        self.lock_btn = RButton(right, "Sperren", self.lock, "ghost", bg=P["bg"], padx=10, pady=6)
         if self.store.settings.get("use_password"):
-            self.lock_btn.pack(side="right", padx=(0, 8))
+            self.lock_btn.pack(side="right", padx=(0, 6))
 
-        # Unten: Zaehler, Hinweise und Farblegende
+        # Dezente Statusleiste mit Zählern und Präsenzfarben
         bottom = tk.Frame(self, bg=P["side"])
         bottom.pack(side="bottom", fill="x")
-        tk.Frame(bottom, bg=P["accent"], height=2).pack(side="top", fill="x")
+        tk.Frame(bottom, bg=P["line"], height=1).pack(side="top", fill="x")
         row = tk.Frame(bottom, bg=P["side"])
-        row.pack(fill="x", padx=18, pady=7)
+        row.pack(fill="x", padx=16, pady=7)
         self.side_stat = tk.Label(row, text="", bg=P["side"], fg=P["text"], font=FONT_S, anchor="w")
         self.side_stat.pack(side="left")
+        self.side_afk = tk.Label(row, text="", bg=P["side"], fg=P["muted"], font=FONT_S, anchor="w")
+        self.side_afk.pack(side="left", padx=(16, 0))
+        tk.Label(row, textvariable=self.status, bg=P["side"], fg=P["muted"], font=FONT_S, anchor="w").pack(side="left", padx=(16, 0))
         legend = tk.Frame(row, bg=P["side"])
         legend.pack(side="right")
-        for col, txt in ((BAD, "abgelaufen"), (OK, "im Spiel"), (P["accent"], "AFK")):
+        for col, txt in ((BAD, "ungültig"), (WARN, "alt"), ("#e38b16", "gestartet"), ("#18a6cb", "online"), (OK, "im Spiel"), (P["accent"], "Studio")):
             tk.Label(legend, text="●", bg=P["side"], fg=col, font=FONT_S).pack(side="left", padx=(12, 4))
             tk.Label(legend, text=txt, bg=P["side"], fg=P["muted"], font=FONT_S).pack(side="left")
-        self.side_afk = tk.Label(row, text="", bg=P["side"], fg=P["muted"], font=FONT_S, anchor="w")
-        self.side_afk.pack(side="left", padx=(18, 0))
-        tk.Label(row, textvariable=self.status, bg=P["side"], fg=P["muted"], font=FONT_S, anchor="w").pack(side="left", padx=(18, 0))
-        tk.Label(row, text=f"v{__version__}", bg=P["side"], fg=P["muted"], font=FONT_S).pack(side="left", padx=(18, 0))
 
         self.holder = tk.Frame(self, bg=P["bg"])
         self.holder.pack(side="top", fill="both", expand=True)
         self.toast = Toast(self)
         self.toast.default_ms = int(self.store.settings.get("toast_ms", 3200))
         self.show_side_stats()
+
+    def open_page_menu(self):
+        menu = tk.Menu(self, tearoff=0)
+        from .theme import style_menu
+        style_menu(menu)
+        for key, _icon, label, _page in NAV:
+            menu.add_command(label=label, command=lambda k=key: self.show_page(k))
+        x, y = self.page_btn.winfo_rootx(), self.page_btn.winfo_rooty() + self.page_btn.winfo_height()
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
 
     def show_side_stats(self):
         if not hasattr(self, "side_stat") or not self.side_stat.winfo_exists():
@@ -178,6 +186,8 @@ class App(tk.Tk):
         self.current = name
         page.pack(fill="both", expand=True)
         page.on_show()
+        if hasattr(self, "page_btn"):
+            self.page_btn.set_text(f"☰  {dict((k, t) for k, _i, t, _p in NAV).get(name, 'Seiten')}")
         for k, btn in self.nav.items():
             btn.set_active(k == name)
 
