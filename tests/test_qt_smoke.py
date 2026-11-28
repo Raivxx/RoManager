@@ -1,0 +1,170 @@
+"""Gerüst-Test der Qt-Oberfläche ohne echtes Qt: Ein Ersatzmodul für PySide6 lässt alle Seiten bauen und
+die Brücke aufrufen. So fallen Tippfehler, falsche Brückenaufrufe und fehlende Attribute auf.
+Das Aussehen und das Verhalten der echten Fenster prüft der Test NICHT - dafür braucht es Windows und PySide6.
+Läuft nur, wenn PySide6 nicht installiert ist (sonst übernimmt das die echte Oberfläche)."""
+import importlib.util, os, sys, tempfile, types, unittest
+from unittest import mock
+
+
+def _real_pyside_installed():
+    return importlib.util.find_spec("PySide6") is not None
+
+
+class _Meta(type):
+    def __getattr__(cls, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return _Any()
+
+
+class _Any(metaclass=_Meta):
+    """Beliebiges Qt-Objekt: nimmt alle Aufrufe und Attribute entgegen und liefert wieder ein Objekt."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def __call__(self, *args, **kwargs):
+        return _Any()
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return _Any()
+
+    def __iter__(self):
+        return iter(())
+
+    def __or__(self, other):
+        return _Any()
+
+    __ror__ = __and__ = __rand__ = __or__
+
+    def __gt__(self, other):
+        return False
+
+    __lt__ = __ge__ = __le__ = __gt__
+
+    def __int__(self):
+        return 0
+
+    __index__ = __int__
+
+    def __float__(self):
+        return 0.0
+
+    def __len__(self):
+        return 0
+
+    def __bool__(self):
+        return False
+
+
+def _install_stub():
+    names = ["PySide6", "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets"]
+    for name in names:
+        mod = types.ModuleType(name)
+        mod.__getattr__ = lambda attr: _Any
+        sys.modules[name] = mod
+    sys.modules["PySide6"].QtCore = sys.modules["PySide6.QtCore"]
+
+
+@unittest.skipIf(_real_pyside_installed(), "echtes PySide6 vorhanden - Gerüst-Test nicht nötig")
+class QtShellTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        for name in list(sys.modules):
+            if name == "qtui" or name.startswith("qtui.") or name.startswith("PySide6"):
+                del sys.modules[name]
+        _install_stub()
+        global qtui_window, qtui_accounts, qtui_pages, qtui_common, qtui_dialogs, Bridge, Store, StorageError
+        from qtui import common as qtui_common, dialogs as qtui_dialogs
+        from qtui import accounts as qtui_accounts, pages as qtui_pages, window as qtui_window
+        from ram.bridge import Bridge
+        from ram.storage import Store, StorageError
+
+    def _bridge(self, accounts=None):
+        d = tempfile.mkdtemp()
+        st = Store(data_file=os.path.join(d, "a.dat"), settings_file=os.path.join(d, "s.json"),
+                   library_file=os.path.join(d, "l.json"))
+        st.accounts = accounts or [
+            {"user_id": 1, "username": "Alpha", "cookie": "C1", "status": "ok", "robux": 10, "group": "Main",
+             "favorite": True, "notes": "Haupt", "fps": 144},
+            {"user_id": 2, "username": "Beta", "cookie": "C2", "status": "expired", "robux": 0, "group": "Alt"},
+        ]
+        return Bridge(st, updates=False)
+
+    def _window(self, bridge):
+        return qtui_window.MainWindow(bridge)
+
+    def test_every_page_builds_and_shows(self):
+        win = self._window(self._bridge())
+        for name in win.pages:
+            win.goto(name)  # darf nicht abstürzen; die Anzeige selbst prüft der Stub nicht
+
+    def test_accounts_detail_single_and_multi(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        page = win.accounts
+        page.refresh()
+        page.selected_accounts = lambda: [page.rows[0]]
+        page.selected_uids = lambda: [1]
+        page.update_detail()
+        page.selected_accounts = lambda: list(page.rows)
+        page.selected_uids = lambda: [1, 2]
+        page.update_detail()
+
+    def test_launch_uses_bridge_and_waits_for_job(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        with mock.patch.object(bridge, "launch", return_value={"error": "kein Roblox"}) as launch, \
+                mock.patch.object(win, "toast") as toast:
+            win.start_accounts([1], "123", "", "", "")
+        launch.assert_called_once()
+        toast.assert_called()
+
+    def test_settings_save_roundtrip(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        page = win.pages["settings"]
+        page.show_page()
+        page.draft["auto_check"] = False
+        with mock.patch.object(bridge, "settings_save", return_value={"ok": True}) as save, \
+                mock.patch.object(win, "toast"):
+            page.save(False)
+        save.assert_called_once()
+        self.assertFalse(save.call_args[0][0]["auto_check"])
+
+    def test_graphics_collect_returns_payload(self):
+        win = self._window(self._bridge())
+        page = win.pages["graphics"]
+        page.show_page()
+        payload = page.collect()
+        self.assertEqual(set(payload), {"enabled", "active", "custom", "options"})
+        self.assertIsInstance(payload["active"], dict)
+
+    def test_import_dialog_and_cookie_dialog_construct(self):
+        win = self._window(self._bridge())
+        qtui_dialogs.ImportDialog(win)
+        qtui_dialogs.CookieDialog(win)
+        qtui_dialogs.AddChooser(win)
+
+    def test_lock_page_unlock_wrong_password(self):
+        bridge = self._bridge()
+        bridge.locked = True
+        win = qtui_window.MainWindow(bridge, locked=True, load_error="Falsches Passwort")
+        self.assertTrue(hasattr(win, "lock_page"))
+        with mock.patch.object(bridge, "unlock", return_value={"ok": False, "error": "nein"}) as unlock:
+            win.lock_page.unlock()
+        unlock.assert_called_once()
+
+    def test_bridge_window_adapter_forwards_dialog_kind(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        with mock.patch.object(win, "dialog", return_value=["C:/x.ramb"]) as dlg:
+            res = bridge.window.create_file_dialog("save", allow_multiple=False, save_filename="a.ramb", file_types=("RAM (*.ramb)",))
+        dlg.assert_called_once()
+        self.assertEqual(tuple(res), ("C:/x.ramb",))
+
+
+if __name__ == "__main__":
+    unittest.main()

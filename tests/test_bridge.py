@@ -1,0 +1,100 @@
+"""Tests der Brücke zur Webansicht - ohne Netzwerk und ohne Fenster."""
+import os, tempfile, unittest, json
+
+from ram.bridge import Bridge
+from ram.storage import Store
+
+
+def make_store(accs):
+    d = tempfile.mkdtemp()
+    st = Store(data_file=os.path.join(d, "a.dat"), settings_file=os.path.join(d, "s.json"),
+               library_file=os.path.join(d, "l.json"))
+    st.accounts = accs
+    return st
+
+
+ACCS = [
+    {"user_id": 1, "username": "Alpha", "cookie": "SECRET-1", "status": "ok", "robux": 10, "favorite": True, "group": "Main"},
+    {"user_id": 2, "username": "Beta", "cookie": "SECRET-2", "status": "expired", "robux": 0, "group": "Alt"},
+    {"user_id": 3, "username": "Gamma", "cookie": "SECRET-3", "status": "ok", "robux": 5, "group": "Main"},
+]
+
+
+class BridgeTest(unittest.TestCase):
+    def setUp(self):
+        self.b = Bridge(make_store([dict(a) for a in ACCS]))
+
+    def test_state_never_contains_cookies(self):
+        text = json.dumps(self.b.state())
+        self.assertNotIn("SECRET", text)
+        self.assertNotIn('"cookie"', text)
+
+    def test_state_stats_and_filter(self):
+        s = self.b.state()
+        self.assertEqual(s["stats"]["total"], 3)
+        self.assertEqual(s["stats"]["expired"], 1)
+        self.assertEqual(s["stats"]["favorites"], 1)
+        fav = self.b.state(flt="Favoriten")["accounts"]
+        self.assertEqual([a["username"] for a in fav], ["Alpha"])
+        exp = self.b.state(flt="Abgelaufen")["accounts"]
+        self.assertEqual([a["live"] for a in exp], ["expired"])
+
+    def test_search_matches_name(self):
+        names = [a["username"] for a in self.b.state(query="gam")["accounts"]]
+        self.assertEqual(names, ["Gamma"])
+
+    def test_live_state_from_presence(self):
+        self.b.presence = {1: {"type": 2, "label": "Im Spiel", "where": "Obby"}, 3: {"type": 1, "label": "Online", "where": ""}}
+        by_name = {a["username"]: a for a in self.b.state()["accounts"]}
+        self.assertEqual(by_name["Alpha"]["live"], "ingame")
+        self.assertEqual(by_name["Alpha"]["activity"], "Obby")
+        self.assertEqual(by_name["Gamma"]["live"], "online")
+        self.assertEqual(by_name["Beta"]["live"], "expired")
+        self.assertEqual(self.b.state()["stats"]["ingame"], 1)
+
+    def test_favorite_group_and_remove(self):
+        self.b.toggle_favorite([3])
+        self.assertTrue(self.b.store.find(3)["favorite"])
+        self.b.set_group([3], "  Trading  ")
+        self.assertEqual(self.b.store.find(3)["group"], "Trading")
+        self.assertEqual(self.b.remove([2])["removed"], 1)
+        self.assertIsNone(self.b.store.find(2))
+
+    def test_copy_cookie_only_on_request(self):
+        self.assertEqual(self.b.copy_cookie(1), {"ok": True, "cookie": "SECRET-1"})
+        self.assertFalse(self.b.copy_cookie(99)["ok"])
+
+    def test_launch_validation(self):
+        self.assertFalse(self.b.launch([2], place="1")["ok"])          # abgelaufen
+        self.assertFalse(self.b.launch([1])["ok"])                    # kein Ziel
+        self.assertFalse(self.b.launch([1, 3], place="1")["ok"])      # Multi Roblox aus
+
+    def test_check_without_selection(self):
+        self.assertFalse(self.b.check([])["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+def read_all(root, folder, pattern):
+    import glob
+    text = ""
+    for path in glob.glob(os.path.join(root, folder, pattern)):
+        with open(path, encoding="utf-8") as f:
+            text += f.read()
+    return text
+
+
+class WebUiContractTest(unittest.TestCase):
+    """Jede Methode, die die Oberfläche aufruft, muss in der Brücke existieren."""
+
+    def test_every_js_call_exists_in_bridge(self):
+        import re
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        js = read_all(root, "webui", "*.js")
+        src = read_all(root, "ram", "bridge*.py")
+        calls = set(re.findall(r'call\("(\w+)"', js))
+        self.assertTrue(calls)
+        missing = [c for c in calls if f"def {c}(" not in src]
+        self.assertEqual(missing, [])

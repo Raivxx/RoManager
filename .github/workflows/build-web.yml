@@ -1,0 +1,53 @@
+name: Build Web-EXE (Test)
+# Baut die Weboberflaeche als Artefakt (Push auf webui oder manuell).
+# Nur ein Tag web-v* erstellt ein PRERELEASE mit der EXE. Prereleases liefert GitHub nicht als
+# "latest" aus, der Auto-Updater der Tk-Version sieht sie daher nicht.
+on:
+  workflow_dispatch:
+  push:
+    branches: [webui]
+    tags: ['web-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install -r requirements.txt
+
+      - name: Tests laufen lassen
+        run: python -m unittest tests.test_bridge tests.test_bridge_pages
+
+      - name: Web-EXE bauen
+        run: python -m PyInstaller --noconsole --onefile --clean --distpath dist/web --workpath build/web --name RobloxAccountManagerWeb --icon assets/app.ico --add-data "assets/app.ico;assets" --add-data "assets/logo.png;assets" --add-data "webui;webui" --collect-submodules webview --hidden-import websocket main_web.py
+
+      - name: Ergebnis prüfen
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/web/RobloxAccountManagerWeb.exe)) { throw "Web-EXE wurde nicht gebaut" }
+          $hash = (Get-FileHash dist/web/RobloxAccountManagerWeb.exe -Algorithm SHA256).Hash.ToLower()
+          "SHA256: $hash" | Out-File -FilePath dist/web/SHA256.txt -Encoding ascii
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RobloxAccountManagerWeb-test
+          path: dist/web/
+
+      - name: Prerelease anlegen (nur bei Tag web-v*)
+        if: startsWith(github.ref, 'refs/tags/web-v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $hash = (Get-FileHash dist/web/RobloxAccountManagerWeb.exe -Algorithm SHA256).Hash.ToLower()
+          $notes = "Webansicht-Version (Vorabversion). Nicht getestet unter allen Windows-Systemen. Der Auto-Updater installiert sie nicht.`nSHA256: $hash"
+          gh release create $tag dist/web/RobloxAccountManagerWeb.exe --prerelease `
+            --title "RobloxAccountManager Web $tag" `
+            --notes $notes `
+            --target $env:GITHUB_SHA

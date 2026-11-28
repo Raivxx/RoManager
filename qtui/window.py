@@ -1,0 +1,399 @@
+"""Hauptfenster der Qt-Oberfläche: Seitenleiste, Kopfzeile, Sperrbildschirm und der gemeinsame Startablauf."""
+import time
+
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+                               QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+
+from . import common
+from .common import button, caption, confirm, wait_job
+from .theme import STYLE
+
+NAV = [
+    ("accounts", "Konten"), ("games", "Spiele"), ("servers", "Server"), ("history", "Verlauf"),
+    None,  # Trennlinie / Überschrift „TOOLS“
+    ("afk", "AFK-Modus"), ("graphics", "Grafik"), ("tools", "Werkzeuge"),
+]
+TITLES = {"accounts": "Konten", "games": "Spiele", "servers": "Server", "history": "Verlauf",
+          "afk": "AFK-Modus", "graphics": "Grafik", "tools": "Werkzeuge", "settings": "Einstellungen"}
+VIEWS = ["accounts", "games", "servers", "history", "afk", "graphics", "tools", "settings"]
+IDLE_CHECK_MS = 15000
+
+
+class BridgeWindow(QObject):
+    """Fensterteil für die Brücke: Dateidialoge und Schließen. Die Brücke ruft diese Teile auf."""
+    close_requested = Signal()
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.close_requested.connect(win.close)
+
+    def create_file_dialog(self, kind, allow_multiple=False, save_filename="", file_types=()):
+        return tuple(self.win.dialog(kind, file_types, save_filename, allow_multiple))
+
+    def destroy(self):
+        self.close_requested.emit()
+
+
+class LockPage(QWidget):
+    """Sperrbildschirm: das Passwort öffnet die verschlüsselten Daten."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        outer = QVBoxLayout(self)
+        outer.setAlignment(Qt.AlignCenter)
+        card = QWidget()
+        card.setFixedWidth(360)
+        col = QVBoxLayout(card)
+        col.setSpacing(10)
+        title = QLabel("Gesperrt")
+        title.setProperty("role", "title")
+        col.addWidget(title)
+        col.addWidget(QLabel("Gib dein Passwort ein, um die Accounts zu öffnen."))
+        self.pw = QLineEdit()
+        self.pw.setEchoMode(QLineEdit.Password)
+        self.pw.setPlaceholderText("Passwort")
+        self.pw.returnPressed.connect(self.unlock)
+        col.addWidget(self.pw)
+        self.error = QLabel("")
+        self.error.setStyleSheet("color: #f07986;")
+        self.error.setWordWrap(True)
+        col.addWidget(self.error)
+        go = button("Entsperren", "primary")
+        go.clicked.connect(self.unlock)
+        col.addWidget(go)
+        outer.addWidget(card, 0, Qt.AlignCenter)
+
+    def show_error(self, text):
+        self.error.setText(text or "")
+
+    def unlock(self):
+        res = self.win.bridge.unlock(self.pw.text())
+        if not res.get("ok"):
+            self.error.setText(res.get("error", "Falsches Passwort"))
+            return
+        self.pw.clear()
+        self.error.setText("")
+        self.win.unlocked()
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, bridge, locked=False, load_error=""):
+        super().__init__()
+        self.bridge = bridge
+        self.bridge.window = BridgeWindow(self)
+        self.prefs = {}
+        self.last_activity = time.time()
+        self.setWindowTitle("Roblox Account Manager")
+        self.resize(1180, 760)
+        self.setMinimumSize(980, 640)
+
+        self.root = QStackedWidget()
+        self.setCentralWidget(self.root)
+        self.lock_page = LockPage(self)
+        self.root.addWidget(self.lock_page)
+        self.shell = QWidget()
+        self.shell.setObjectName("shell")
+        self.root.addWidget(self.shell)
+
+        from . import accounts, pages  # Seiten erst hier, sonst zirkulärer Import
+        self.accounts = accounts.AccountsPage(self)
+        self.pages = {
+            "accounts": self.accounts,
+            "games": pages.GamesPage(self),
+            "servers": pages.ServersPage(self),
+            "history": pages.HistoryPage(self),
+            "afk": pages.AfkPage(self),
+            "graphics": pages.GraphicsPage(self),
+            "tools": pages.ToolsPage(self),
+            "settings": pages.SettingsPage(self),
+        }
+        self._build_shell()
+
+        self.toast_label = QLabel("", self)
+        self.toast_label.setObjectName("toast")
+        self.toast_label.hide()
+        self.toast_timer = QTimer(self)
+        self.toast_timer.setSingleShot(True)
+        self.toast_timer.timeout.connect(self.toast_label.hide)
+
+        self.afk_timer = QTimer(self)
+        self.afk_timer.timeout.connect(self.poll_afk)
+        self.afk_timer.start(2000)
+        self.idle_timer = QTimer(self)
+        self.idle_timer.timeout.connect(self.check_idle)
+        self.idle_timer.start(IDLE_CHECK_MS)
+        QApplication.instance().installEventFilter(self)
+
+        for i, name in enumerate(VIEWS, start=1):
+            sc = QShortcut(QKeySequence(f"Ctrl+{i}"), self)
+            sc.activated.connect(lambda n=name: self.goto(n))
+        find = QShortcut(QKeySequence("Ctrl+F"), self)
+        find.activated.connect(self.focus_search)
+        new = QShortcut(QKeySequence("Ctrl+N"), self)
+        new.activated.connect(self.accounts.add_account)
+
+        if locked:
+            self.show_lock(load_error)
+        else:
+            self.refresh_state()
+            self.goto(self.prefs.get("start_page") or "accounts")
+
+    # ---------- Aufbau ----------
+    def _build_shell(self):
+        row = QHBoxLayout(self.shell)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+
+        side = QWidget()
+        side.setObjectName("sidebar")
+        side.setFixedWidth(220)
+        col = QVBoxLayout(side)
+        col.setContentsMargins(14, 22, 14, 14)
+        col.setSpacing(4)
+        brand = QLabel("ACCOUNT MANAGER")
+        brand.setObjectName("brand")
+        sub = QLabel("ROBLOX")
+        sub.setObjectName("brandSub")
+        col.addWidget(brand)
+        col.addWidget(sub)
+        col.addSpacing(18)
+        col.addWidget(caption("VERWALTUNG"))
+        self.nav_group = QButtonGroup(self)
+        self.nav_group.setExclusive(True)
+        self.nav_buttons = {}
+        for item in NAV:
+            if item is None:
+                col.addSpacing(16)
+                col.addWidget(caption("TOOLS"))
+                continue
+            name, label = item
+            b = QPushButton(label)
+            b.setObjectName("nav")
+            b.setCheckable(True)
+            b.clicked.connect(lambda _=False, n=name: self.goto(n))
+            self.nav_group.addButton(b)
+            self.nav_buttons[name] = b
+            col.addWidget(b)
+        col.addStretch(1)
+        self.settings_btn = QPushButton("Einstellungen")
+        self.settings_btn.setObjectName("nav")
+        self.settings_btn.setCheckable(True)
+        self.settings_btn.clicked.connect(lambda: self.goto("settings"))
+        self.nav_group.addButton(self.settings_btn)
+        self.nav_buttons["settings"] = self.settings_btn
+        col.addWidget(self.settings_btn)
+        self.side_stat = QLabel("")
+        self.side_stat.setProperty("role", "small")
+        self.side_live = QLabel("")
+        self.side_live.setProperty("role", "small")
+        col.addWidget(self.side_stat)
+        col.addWidget(self.side_live)
+        row.addWidget(side)
+
+        main = QWidget()
+        mcol = QVBoxLayout(main)
+        mcol.setContentsMargins(0, 0, 0, 0)
+        mcol.setSpacing(0)
+        top = QWidget()
+        top.setFixedHeight(64)
+        th = QHBoxLayout(top)
+        th.setContentsMargins(24, 0, 24, 0)
+        th.setSpacing(10)
+        self.crumb = QLabel("")
+        self.crumb.setProperty("role", "muted")
+        th.addWidget(self.crumb)
+        th.addStretch(1)
+        self.afk_badge = QLabel("")
+        self.afk_badge.setProperty("role", "badge")
+        self.afk_badge.hide()
+        th.addWidget(self.afk_badge)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Schnellsuche …")
+        self.search.setFixedWidth(260)
+        self.search.textChanged.connect(lambda _t: self.accounts.refresh())
+        th.addWidget(self.search)
+        lock = button("Sperren")
+        lock.clicked.connect(self.lock_now)
+        th.addWidget(lock)
+        mcol.addWidget(top)
+
+        self.stack = QStackedWidget()
+        for name in VIEWS:
+            self.stack.addWidget(self.pages[name])
+        mcol.addWidget(self.stack, 1)
+        row.addWidget(main, 1)
+
+    def focus_search(self):
+        self.goto("accounts")
+        self.search.setFocus()
+
+    # ---------- Navigation ----------
+    def goto(self, name):
+        if name not in self.pages:
+            name = "accounts"
+        self.stack.setCurrentWidget(self.pages[name])
+        if name in self.nav_buttons:
+            self.nav_buttons[name].setChecked(True)
+        self.crumb.setText(f"Workspace  ›  {TITLES.get(name, name)}")
+        self.pages[name].show_page()
+
+    def refresh(self):
+        """Lädt die aktuelle Seite neu, zum Beispiel nach einer Änderung."""
+        self.refresh_state()
+        current = self.stack.currentWidget()
+        for name, page in self.pages.items():
+            if page is current:
+                page.show_page()
+
+    # ---------- Zustand ----------
+    def refresh_state(self):
+        st = self.bridge.state(self.accounts.query(), self.accounts.filter_name(), self.accounts.sort_name(),
+                               self.accounts.reverse)
+        self.prefs = st.get("prefs", {})
+        self.stats = st.get("stats", {})
+        self.profiles = st.get("profiles", [])
+        self.side_stat.setText(f"{self.stats.get('total', 0)} Konten, {self.stats.get('ok', 0)} gültig, "
+                               f"{self.stats.get('expired', 0)} abgelaufen")
+        self.side_live.setText(f"● {self.stats.get('ingame', 0)} im Spiel")
+        self.nav_buttons["accounts"].setText(f"Konten   {self.stats.get('total', 0)}")
+        return st
+
+    def poll_afk(self):
+        if not self.shell.isVisible():
+            return
+        try:
+            st = self.bridge.afk_state()
+        except Exception:  # noqa - die Anzeige darf nie abstürzen
+            return
+        self.afk_state = st
+        self.afk_badge.setVisible(bool(st.get("running")))
+        if st.get("running"):
+            left = st.get("next_in")
+            tail = f" · nächster Druck in {common.clock(left)}" if left is not None else ""
+            self.afk_badge.setText(f"AFK aktiv, {st.get('windows', 0)} Fenster{tail}")
+        if self.stack.currentWidget() is self.pages["afk"]:
+            self.pages["afk"].render(st)
+
+    # ---------- Sperre ----------
+    def show_lock(self, load_error=""):
+        self.lock_page.show_error(load_error)
+        self.root.setCurrentWidget(self.lock_page)
+        self.lock_page.pw.setFocus()
+
+    def unlocked(self):
+        self.root.setCurrentWidget(self.shell)
+        self.refresh_state()
+        self.goto(self.prefs.get("start_page") or "accounts")
+
+    def lock_now(self):
+        res = self.bridge.lock()
+        if not res.get("ok"):
+            return self.toast(res.get("error", "Sperren nicht möglich"), "warn")
+        self.show_lock()
+
+    def check_idle(self):
+        mins = int(self.prefs.get("lock_minutes") or 0)
+        if not mins or not self.prefs.get("use_password") or self.root.currentWidget() is self.lock_page:
+            return
+        if time.time() - self.last_activity >= mins * 60:
+            self.lock_now()
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.MouseMove, QEvent.KeyPress, QEvent.MouseButtonPress, QEvent.Wheel):
+            self.last_activity = time.time()
+        return super().eventFilter(obj, event)
+
+    # ---------- Dateiauswahl ----------
+    def dialog(self, kind, types=(), filename="", multiple=False):
+        """Systemdialog. kind: folder | open | save. Gibt eine Liste der Pfade zurück (leer bei Abbruch)."""
+        filt = ";;".join(types) if types else ""
+        if kind == "folder":
+            folder = QFileDialog.getExistingDirectory(self, "Ordner wählen")
+            return [folder] if folder else []
+        if kind == "save":
+            path, _f = QFileDialog.getSaveFileName(self, "Speichern unter", filename or "", filt)
+            return [path] if path else []
+        if multiple:
+            paths, _f = QFileDialog.getOpenFileNames(self, "Dateien wählen", "", filt)
+            return list(paths)
+        path, _f = QFileDialog.getOpenFileName(self, "Datei wählen", "", filt)
+        return [path] if path else []
+
+    def pick_path(self, mode, types=(), filename=""):
+        """Ein Pfad oder None. mode: folder | open | save."""
+        paths = self.dialog(mode, types, filename, False)
+        return paths[0] if paths else None
+
+    def pick_paths(self, mode, types=()):
+        """Mehrere Pfade (leere Liste bei Abbruch)."""
+        return self.dialog("open", types, "", True)
+
+    # ---------- Meldungen ----------
+    def toast(self, text, kind="ok", ms=None):
+        lbl = self.toast_label
+        lbl.setProperty("kind", kind)
+        lbl.style().unpolish(lbl)
+        lbl.style().polish(lbl)
+        lbl.setText(text)
+        lbl.adjustSize()
+        lbl.move(max(12, (self.width() - lbl.width()) // 2), 74)
+        lbl.show()
+        lbl.raise_()
+        self.toast_timer.start(ms or (6000 if kind in ("warn", "error") else 3200))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.toast_label.isVisible():
+            self.toast_label.move(max(12, (self.width() - self.toast_label.width()) // 2), 74)
+
+    # ---------- Starten ----------
+    def start_accounts(self, uids, place=None, job="", data="", name=""):
+        """Startet die Accounts. Ohne Angabe gelten die Felder im Startbereich der Konten-Seite."""
+        if not uids:
+            return self.toast("Bitte zuerst einen Account auswählen", "warn")
+        if place is None:
+            place, job, data = self.accounts.launch_fields()
+        res = self.bridge.launch(uids, place or "", job or "", data or "", False, name or "")
+        if res.get("needs_kill"):
+            if not confirm(self, "Multi Roblox", f"{res.get('error', '')}\n\nRoblox jetzt schließen und Multi Roblox aktivieren?",
+                           "Schließen und starten"):
+                return None
+            res = self.bridge.launch(uids, place or "", job or "", data or "", True, name or "")
+        if not res.get("job"):
+            self.toast(res.get("error") or "Start nicht möglich", "error", 6000)
+            return None
+        st = wait_job(self, self.bridge, res["job"], "Accounts starten", "Privater Server")
+        self.finish_launch(st)
+        self.refresh()
+        return st
+
+    def finish_launch(self, st):
+        if st.get("status") == "error":
+            return self.toast(st.get("error") or "Fehler beim Starten", "error", 7000)
+        if st.get("status") == "cancelled":
+            return self.toast("Start abgebrochen", "warn")
+        r = st.get("result") or {}
+        started = r.get("started") or []
+        notes = r.get("notes") or []
+        if r.get("error"):
+            return self.toast(f"{len(started)} gestartet – dann Fehler: {r['error']}", "error", 7000)
+        if not started:
+            return self.toast("Nichts gestartet", "ok")
+        text = f"{len(started)} Account(s) gestartet" + (f" – {notes[0]}" if notes else "")
+        self.toast(text, "warn" if notes else "ok", 6000 if notes else None)
+
+    def closeEvent(self, event):
+        try:
+            self.bridge.afk.stop()
+        except Exception:  # noqa
+            pass
+        super().closeEvent(event)
+
+
+def apply_style(app):
+    app.setStyle("Fusion")
+    app.setStyleSheet(STYLE)
