@@ -108,7 +108,7 @@ class App(tk.Tk):
         self.pages = {}
         apply_ttk(self)
         self.configure(bg=P["bg"])
-        side = tk.Frame(self, bg=P["side"], width=236)
+        side = tk.Frame(self, bg=P["side"], width=248)
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
         if not hasattr(self, "_logo"):
@@ -117,7 +117,7 @@ class App(tk.Tk):
             except tk.TclError:
                 self._logo = None
         head = tk.Frame(side, bg=P["side"])
-        head.pack(fill="x", padx=20, pady=(24, 22))
+        head.pack(fill="x", padx=18, pady=(24, 22))
         if self._logo is not None:
             tk.Label(head, image=self._logo, bg=P["side"], bd=0).pack(side="left")
         tt = tk.Frame(head, bg=P["side"])

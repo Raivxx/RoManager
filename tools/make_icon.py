@@ -29,7 +29,7 @@ def main():
     base.save(out, format="ICO", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     print("geschrieben:", out)
     logo = os.path.join(HERE, "assets", "logo.png")
-    draw(96).save(logo, format="PNG")
+    draw(44).save(logo, format="PNG")
     print("geschrieben:", logo)
 
 
