@@ -305,30 +305,32 @@ class AccountsPage(QWidget):
         return [a for a in self.rows if a.get("user_id") in wanted]
 
     def update_detail(self):
-        while self.info_col.count() > 1:
+        while self.info_col.count():
             _dispose(self.info_col.takeAt(0))
         sel = self.selected_accounts()
         if not sel:
-            self.info_col.insertWidget(0, self._text_block(
+            self.info_col.addWidget(self._text_block(
                 "Wähle ein Konto", "Klicke auf einen Account. Mit Strg oder Umschalt wählst du mehrere aus."))
             self.set_selection_buttons(False)
+            self.info_col.addStretch(1)
             return
         self.set_selection_buttons(True)
         if len(sel) > 1:
             robux = sum(a.get("robux") or 0 for a in sel)
-            self.info_col.insertWidget(0, self._text_block(f"{len(sel)} Konten gewählt", f"Robux gesamt: {num(robux)}"))
-            row = QHBoxLayout()
-            for label, fn in (("Gruppe…", self.edit_group), ("Notiz…", self.edit_note),
-                              ("Preset…", self.edit_preset), ("FPS…", self.edit_fps)):
+            self.info_col.addWidget(self._text_block(f"{len(sel)} Konten gewählt", f"Robux gesamt: {num(robux)}"))
+            row = QGridLayout()
+            row.setSpacing(8)
+            for i, (label, fn) in enumerate((("Gruppe…", self.edit_group), ("Notiz…", self.edit_note),
+                                             ("Preset…", self.edit_preset), ("FPS…", self.edit_fps))):
                 b = button(label)
                 b.clicked.connect(fn)
-                row.addWidget(b)
-            self.info_col.insertLayout(1, row)
-            self.info_col.insertWidget(2, self._start_button())
+                row.addWidget(b, i // 2, i % 2)
+            self.info_col.addLayout(row)
+            self.info_col.addStretch(1)
             return
         a = sel[0]
-        self.info_col.insertWidget(0, self._identity(a))
-        self.info_col.insertLayout(1, self._actions_row([
+        self.info_col.addWidget(self._identity(a))
+        self.info_col.addLayout(self._actions_row([
             ("Favorit entfernen" if a.get("favorite") else "Favorit", lambda: self.toggle_fav([a["user_id"]])),
             ("Prüfen", lambda: self.check([a["user_id"]])),
             ("Profil", lambda: self.bridge.open_profile(a["user_id"])),
@@ -350,14 +352,14 @@ class AccountsPage(QWidget):
             cc.addWidget(small)
             cc.addWidget(big)
             grid.addWidget(cell, i // 2, i % 2)
-        self.info_col.insertLayout(2, grid)
-        self.info_col.insertWidget(3, caption("GRUPPE"))
+        self.info_col.addLayout(grid)
+        self.info_col.addWidget(caption("GRUPPE"))
         group = QLineEdit(a.get("group") or "")
         group.setPlaceholderText("z. B. Main, Alt oder Trading")
         group.editingFinished.connect(lambda: self._save_group_inline(a["user_id"], group.text()))
-        self.info_col.insertWidget(4, group)
-        self.info_col.insertWidget(5, caption("NOTIZ UND EINSTELLUNGEN"))
-        self.info_col.insertLayout(6, self._actions_row([
+        self.info_col.addWidget(group)
+        self.info_col.addWidget(caption("NOTIZ UND EINSTELLUNGEN"))
+        self.info_col.addLayout(self._actions_row([
             ("Notiz ändern" if a.get("notes") else "Notiz", self.edit_note),
             (f"Preset: {a.get('gfx_preset') or 'global'}", self.edit_preset),
             (f"FPS: {'global' if a.get('fps') is None else a.get('fps')}", self.edit_fps),
@@ -366,13 +368,13 @@ class AccountsPage(QWidget):
             note = QLabel(a["notes"])
             note.setWordWrap(True)
             note.setProperty("role", "muted")
-            self.info_col.insertWidget(7, note)
-        self.info_col.insertWidget(8, caption("AKTIONEN"))
-        self.info_col.insertLayout(9, self._actions_row([
+            self.info_col.addWidget(note)
+        self.info_col.addWidget(caption("AKTIONEN"))
+        self.info_col.addLayout(self._actions_row([
             ("Cookie kopieren", lambda: self.copy_cookie(a["user_id"])),
             ("Entfernen", lambda: self.remove([a["user_id"]])),
         ]))
-        self.info_col.insertWidget(10, self._start_button())
+        self.info_col.addStretch(1)
 
     def _text_block(self, title, text):
         w = QWidget()

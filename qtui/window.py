@@ -11,6 +11,7 @@ from ram import __version__
 
 from . import common
 from .common import button, caption, confirm, fade_in, wait_job
+from .tutorial import Tour
 from .theme import build_style
 
 NAV = [
@@ -92,6 +93,7 @@ class MainWindow(QMainWindow):
         self.last_activity = time.time()
         self._update_jid = None
         self._update_manual = False
+        self.tour = None
         QTimer.singleShot(4000, self._auto_check_updates)  # wie die Tk-Version: kurz nach dem Start
         self.setWindowTitle("Roblox Account Manager")
         self.resize(1180, 760)
@@ -226,6 +228,7 @@ class MainWindow(QMainWindow):
         th.addWidget(self.search)
         quick = button("Schnellstart", "primary")
         quick.clicked.connect(self.quick_start)
+        self.quick_btn = quick
         th.addWidget(quick)
         lock = button("Sperren")
         lock.clicked.connect(self.lock_now)
@@ -252,6 +255,8 @@ class MainWindow(QMainWindow):
         self.crumb.setText(f"Workspace  ›  {TITLES.get(name, name)}")
         self.pages[name].show_page()
         fade_in(self.pages[name])
+        if self.tour is not None:
+            self.tour.on_nav(name)
 
     def refresh(self):
         """Lädt die aktuelle Seite neu, zum Beispiel nach einer Änderung."""
@@ -343,6 +348,13 @@ class MainWindow(QMainWindow):
     def pick_paths(self, mode, types=()):
         """Mehrere Pfade (leere Liste bei Abbruch)."""
         return self.dialog("open", types, "", True)
+
+    # ---------- Rundgang ----------
+    def start_tour(self):
+        if self.tour is not None:
+            self.tour.finish()
+        self.tour = Tour(self)
+        self.tour.start()
 
     # ---------- Einstellungen, Schnellstart, Prüfergebnis ----------
     def bind_shortcuts(self):
@@ -466,6 +478,8 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if self.tour is not None:
+            self.tour.sync()
         if self.toast_label.isVisible():
             self.toast_label.move(max(12, (self.width() - self.toast_label.width()) // 2), 74)
 

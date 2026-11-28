@@ -1,38 +1,70 @@
-"""Einführung für neue Nutzer: ein kurzer Rundgang durch die wichtigsten Bereiche. Erscheint einmal nach dem
-ersten Start und lässt sich unter Werkzeuge jederzeit wieder öffnen."""
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QVBoxLayout
+"""Interaktiver Rundgang: führt durch die Bereiche der Oberfläche, zeigt mit einem Rahmen, wohin man klicken
+soll, und wartet bei einigen Schritten, bis du den Bereich selbst öffnest. Die Bedienung bleibt frei: der
+Rundgang liegt über dem Fenster, Klicks gehen durch. Erscheint einmal nach dem ersten Start und lässt sich
+unter Werkzeuge jederzeit wieder öffnen."""
+from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from .common import button
+from .theme import ACCENT_HEX, TEAL
 
+# page: Bereich, der beim Anzeigen geöffnet wird. wait: Bereich, den du selbst öffnen musst.
+# target: was markiert wird ("nav:<Bereich>", "table", "quick", "search"). action: (Knopftext, Aktion).
 STEPS = [
-    ("Willkommen", "Mit dem Account Manager verwaltest du mehrere Roblox-Konten an einer Stelle: Cookies, Status, "
-                   "Robux und Starts. Der Rundgang zeigt dir die wichtigsten Bereiche. Unter Werkzeuge kannst du ihn "
-                   "jederzeit wieder öffnen."),
-    ("Konten hinzufügen", "Mit „Konto hinzufügen“ (Strg+N) legst du einen Account an. Cookies fügst du einzeln ein "
-                          "oder importierst Ordner und Dateien. Den Import findest du auch unter Werkzeuge."),
-    ("Prüfen", "Markiere Konten und drücke F5. Der Manager prüft dann Gültigkeit und Robux. Abgelaufene Konten "
-               "erkennst du am Status. Unter Einstellungen schaltest du regelmäßige Prüfungen ein."),
-    ("Starten", "Wähle einen Account und drücke Enter oder doppelklicke ihn. Vorher legst du unten im Startbereich "
-                "das Spiel oder den Server fest. Die Pause zwischen zwei Starts stellst du unter Einstellungen ein."),
-    ("Schnellstart", "Der Knopf Schnellstart oben rechts startet dein Lieblingsspiel mit allen Favoriten auf einmal. "
-                     "Spiel und Accounts legst du unter Einstellungen → Schnellstart fest."),
-    ("Grafik und AFK", "Unter Grafik & Leistung setzt du Client-Flags und Presets. Der AFK-Modus hält Roblox-Fenster "
-                       "in Bewegung, damit Sitzungen nicht abbrechen."),
-    ("Sicherheit", "Unter Einstellungen → Sicherheit kannst du die Accounts mit einem eigenen Passwort verschlüsseln. "
-                   "Erstelle außerdem regelmäßig Backups unter Werkzeuge. Bewahre das Passwort gut auf."),
+    {"page": "accounts", "title": "Willkommen",
+     "text": "Hier verwaltest du alle Roblox-Konten. Der Rundgang führt dich durch die Bereiche. Du kannst jederzeit "
+             "„Beenden“ drücken und klicken, wo du willst."},
+    {"page": "accounts", "title": "Die Kontenliste",
+     "text": "Jede Zeile ist ein Account mit Status, Robux und letzter Prüfung. Klick einen an. Mit Strg wählst du "
+             "mehrere aus.", "target": "table", "action": ("Konto hinzufügen", "add")},
+    {"page": "accounts", "title": "Prüfen",
+     "text": "Mit F5 oder dem Knopf „Prüfen“ kontrollierst du, ob die Cookies noch gültig sind. Abgelaufene Konten "
+             "erkennst du am Status.", "target": "table", "action": ("Ausgewählte prüfen", "check")},
+    {"page": "accounts", "title": "Starten",
+     "text": "Unten im Detailbereich wählst du Spiel oder Server. Enter oder „Starten“ startet die Auswahl."},
+    {"title": "Schnellstart",
+     "text": "Der Knopf oben rechts startet dein Lieblingsspiel mit den Favoriten. Das Spiel legst du unter "
+             "Einstellungen fest.", "target": "quick", "action": ("Einstellungen öffnen", "settings")},
+    {"wait": "games", "title": "Spiele – jetzt du",
+     "text": "Klick links auf „Spiele“. Dort speicherst du Lieblingsspiele und startest sie mit einem Klick.",
+     "target": "nav:games"},
+    {"wait": "servers", "title": "Server – jetzt du",
+     "text": "Klick auf „Server“. Hier siehst du öffentliche Server und kannst direkt beitreten.",
+     "target": "nav:servers"},
+    {"wait": "history", "title": "Verlauf – jetzt du",
+     "text": "Klick auf „Verlauf“. Dort steht, welche Accounts wann gestartet wurden.", "target": "nav:history"},
+    {"wait": "afk", "title": "AFK-Modus – jetzt du",
+     "text": "Klick auf „AFK-Modus“. Er drückt in den Roblox-Fenstern eine harmlose Taste, damit Sitzungen nicht "
+             "abbrechen.", "target": "nav:afk"},
+    {"wait": "graphics", "title": "Grafik – jetzt du",
+     "text": "Klick auf „Grafik“. Client-Flags und Presets wirken beim nächsten Start.", "target": "nav:graphics"},
+    {"wait": "tools", "title": "Werkzeuge – jetzt du",
+     "text": "Klick auf „Werkzeuge“. Dort sind Backups, Import, Export und Wartung.", "target": "nav:tools"},
+    {"page": "settings", "title": "Einstellungen",
+     "text": "Hier findest du Akzentfarbe, Tastenkürzel, Schnellstart, Sicherheit und Netzwerk. Alles lässt sich "
+             "jederzeit ändern."},
+    {"title": "Fertig",
+     "text": "Das war der Rundgang. Du findest ihn jederzeit unter Werkzeuge wieder."},
 ]
 
 
-class TutorialDialog(QDialog):
-    def __init__(self, parent):
-        super().__init__(parent)
-        self.setWindowTitle("Einführung")
-        self.setModal(True)
-        self.resize(520, 330)
+class Tour(QWidget):
+    """Der Rundgang als Überlagerung über dem Hauptfenster."""
+
+    def __init__(self, win, steps=STEPS):
+        super().__init__(win)
+        self.win = win
+        self.steps = steps
         self.i = 0
-        col = QVBoxLayout(self)
-        col.setContentsMargins(26, 22, 26, 20)
-        col.setSpacing(12)
+        self._silent = False          # Seitenwechsel durch den Rundgang selbst nicht als Schritt werten
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.card = QFrame(self)
+        self.card.setProperty("role", "panel")
+        self.card.setFixedWidth(380)
+        col = QVBoxLayout(self.card)
+        col.setContentsMargins(20, 16, 20, 14)
+        col.setSpacing(8)
         self.step_lbl = QLabel("")
         self.step_lbl.setProperty("role", "muted")
         self.title_lbl = QLabel("")
@@ -40,49 +72,156 @@ class TutorialDialog(QDialog):
         self.body = QLabel("")
         self.body.setWordWrap(True)
         self.body.setProperty("role", "muted")
+        self.action = button("")
+        self.action.clicked.connect(self._do_action)
         col.addWidget(self.step_lbl)
         col.addWidget(self.title_lbl)
-        col.addWidget(self.body, 1)
+        col.addWidget(self.body)
+        col.addWidget(self.action, 0, Qt.AlignLeft)
         row = QHBoxLayout()
+        self.stop = button("Beenden")
         self.back = button("Zurück")
         self.next = button("Weiter", "primary")
+        self.stop.clicked.connect(self.finish)
         self.back.clicked.connect(self.prev)
         self.next.clicked.connect(self.nxt)
-        row.addWidget(self.back)
+        row.addWidget(self.stop)
         row.addStretch(1)
+        row.addWidget(self.back)
         row.addWidget(self.next)
         col.addLayout(row)
+
+    # ---------- Ablauf ----------
+    def start(self):
+        self.setGeometry(self.win.rect())
+        self.show()
+        self.raise_()
         self.show_step()
 
     def show_step(self):
-        title, text = STEPS[self.i]
-        self.step_lbl.setText(f"Schritt {self.i + 1} von {len(STEPS)}")
-        self.title_lbl.setText(title)
-        self.body.setText(text)
+        step = self.steps[self.i]
+        self.step_lbl.setText(f"Schritt {self.i + 1} von {len(self.steps)}")
+        self.title_lbl.setText(step["title"])
+        self.body.setText(step["text"])
+        act = step.get("action")
+        self.action.setVisible(bool(act))
+        if act:
+            self.action.setText(act[0])
         self.back.setEnabled(self.i > 0)
-        self.next.setText("Fertig" if self.i == len(STEPS) - 1 else "Weiter")
+        self.next.setEnabled(not step.get("wait"))  # Schritte „jetzt du“ gehen erst weiter, wenn du den Bereich öffnest
+        self.next.setText("Fertig" if self.i == len(self.steps) - 1 else "Weiter")
+        if step.get("page"):
+            self._silent = True
+            try:
+                self.win.goto(step["page"])
+            finally:
+                self._silent = False
+        self.sync()
+
+    def on_nav(self, name):
+        """Wird aufgerufen, wenn ein Bereich geöffnet wird (über die Seitenleiste oder den Rundgang)."""
+        if self._silent:
+            return
+        step = self.steps[self.i]
+        if step.get("wait") == name:
+            idx = self.i
+            QTimer.singleShot(450, lambda: self._advance_from(idx))
+        self.update()
+
+    def _advance_from(self, idx):
+        try:
+            if self.i == idx:
+                self.nxt()
+        except RuntimeError:  # der Rundgang wurde inzwischen beendet und das Widget gelöscht
+            pass
+
+    def nxt(self):
+        if self.i < len(self.steps) - 1:
+            self.i += 1
+            self.show_step()
+        else:
+            self.finish()
 
     def prev(self):
         if self.i > 0:
             self.i -= 1
             self.show_step()
 
-    def nxt(self):
-        if self.i < len(STEPS) - 1:
-            self.i += 1
-            self.show_step()
-        else:
-            self.accept()
+    def _do_action(self):
+        act = self.steps[self.i].get("action")
+        if not act:
+            return
+        acc = self.win.accounts
+        actions = {"add": acc.add_account,
+                   "check": lambda: acc.check(acc.selected_uids()),
+                   "settings": lambda: self.win.goto("settings")}
+        fn = actions.get(act[1])
+        if fn is not None:
+            fn()
+        self.update()
+
+    def finish(self):
+        if getattr(self.win, "tour", None) is self:
+            self.win.tour = None
+        self.hide()
+        self.deleteLater()
+
+    # ---------- Darstellung ----------
+    def sync(self):
+        self.setGeometry(self.win.rect())
+        self.card.adjustSize()
+        self.card.move(self.width() - self.card.width() - 24, self.height() - self.card.height() - 24)
+        self.update()
+
+    def _target_widget(self, name):
+        if not name:
+            return None
+        if name.startswith("nav:"):
+            page = name[4:]
+            return self.win.nav_buttons.get(page)
+        return {"table": lambda: self.win.accounts.table,
+                "quick": lambda: self.win.quick_btn,
+                "search": lambda: self.win.search}.get(name, lambda: None)()
+
+    def _target_rect(self):
+        w = self._target_widget(self.steps[self.i].get("target"))
+        if w is None or not w.isVisible():
+            return None
+        return QRect(w.mapTo(self.win, QPoint(0, 0)), w.size())
+
+    def _accent(self):
+        name = self.win.bridge.store.settings.get("accent", "Türkis")
+        return ACCENT_HEX.get(name, TEAL)
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        full = QPainterPath()
+        full.addRect(QRectF(self.rect()))
+        r = self._target_rect()
+        if r is not None:
+            hole_rect = QRectF(r.adjusted(-6, -6, 6, 6))
+            hole = QPainterPath()
+            hole.addRoundedRect(hole_rect, 10, 10)
+            full = full.subtracted(hole)
+        painter.fillPath(full, QColor(0, 0, 0, 150))
+        if r is not None:
+            pen = QPen(QColor(self._accent()))
+            pen.setWidth(2)
+            painter.setPen(pen)
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRoundedRect(QRectF(r.adjusted(-6, -6, 6, 6)), 10, 10)
+        painter.end()
 
 
 def maybe_show(win, force=False):
-    """Zeigt das Tutorial, wenn es noch nicht gesehen wurde (oder immer mit force=True)."""
+    """Startet den Rundgang, wenn er noch nicht gesehen wurde (oder immer mit force=True)."""
     s = win.bridge.store.settings
     if not force and s.get("tutorial_seen"):
         return
-    TutorialDialog(win).exec()
     s["tutorial_seen"] = True
     try:
         win.bridge.store.save_settings()
     except OSError:
         pass
+    win.start_tour()

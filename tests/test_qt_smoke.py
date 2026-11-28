@@ -39,6 +39,11 @@ class _Any(metaclass=_Meta):
 
     __ror__ = __and__ = __rand__ = __or__
 
+    def __add__(self, other):
+        return _Any()
+
+    __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = __truediv__ = __floordiv__ = __add__
+
     def __gt__(self, other):
         return False
 
@@ -207,14 +212,38 @@ class QtShellTest(unittest.TestCase):
         self.assertEqual(qtui_window._place_id("987654"), "987654")
         self.assertEqual(qtui_window._place_id("kein Link"), "")
 
-    def test_tutorial_dialog_walks_all_steps(self):
+    def test_tour_walks_all_steps_and_finishes(self):
         win = self._window(self._bridge())
-        dlg = qtui_tutorial.TutorialDialog(win)
+        win.start_tour()
+        tour = win.tour
         for _ in range(len(qtui_tutorial.STEPS) - 1):
-            dlg.nxt()
-        self.assertEqual(dlg.i, len(qtui_tutorial.STEPS) - 1)
-        dlg.prev()
-        self.assertEqual(dlg.i, len(qtui_tutorial.STEPS) - 2)
+            tour.nxt()
+        self.assertEqual(tour.i, len(qtui_tutorial.STEPS) - 1)
+        tour.nxt()
+        self.assertIsNone(win.tour)
+
+    def test_tour_wait_step_advances_when_user_opens_page(self):
+        win = self._window(self._bridge())
+        win.start_tour()
+        tour = win.tour
+        idx = next(i for i, s in enumerate(qtui_tutorial.STEPS) if s.get("wait") == "games")
+        tour.i = idx
+        tour.show_step()
+        self.assertFalse(tour.next.isEnabled())
+        tour.on_nav("games")
+        tour._advance_from(idx)
+        self.assertEqual(tour.i, idx + 1)
+        tour.finish()
+
+    def test_tour_prev_and_action_do_not_crash(self):
+        win = self._window(self._bridge())
+        win.start_tour()
+        tour = win.tour
+        tour.nxt()
+        tour.prev()
+        self.assertEqual(tour.i, 0)
+        tour._do_action()
+        tour.finish()
 
     def test_settings_accept_accent_names_and_shortcuts(self):
         from ram import schema
