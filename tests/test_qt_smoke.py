@@ -165,6 +165,24 @@ class QtShellTest(unittest.TestCase):
         dlg.assert_called_once()
         self.assertEqual(tuple(res), ("C:/x.ramb",))
 
+    def test_update_check_reports_current_and_newer(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        with mock.patch.object(bridge, "update_check_start", return_value={"job": 7}), \
+                mock.patch.object(bridge, "job_status",
+                                  return_value={"status": "done", "result": {"ok": True, "current": True, "version": "2.12.2"}}), \
+                mock.patch.object(win, "offer_update") as offer, mock.patch.object(win, "toast"):
+            win.check_updates(manual=True)
+            win._poll_update()
+        offer.assert_not_called()
+        with mock.patch.object(bridge, "update_check_start", return_value={"job": 8}), \
+                mock.patch.object(bridge, "job_status",
+                                  return_value={"status": "done", "result": {"ok": True, "current": False, "version": "2.13.0"}}), \
+                mock.patch.object(win, "offer_update") as offer, mock.patch.object(win, "toast"):
+            win.check_updates(manual=False)
+            win._poll_update()
+        offer.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

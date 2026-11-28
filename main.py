@@ -1,6 +1,15 @@
 import sys, traceback
 
-from ram.gui import run
+
+def run():
+    """Startet die Qt-Oberflaeche (PySide6). Fehlt PySide6, bleibt die bisherige Tk-Oberflaeche als Rueckfall."""
+    try:
+        import PySide6  # noqa: F401
+    except ImportError:
+        from ram.gui import run as run_tk
+        return run_tk()
+    from main_qt import main as run_qt
+    return run_qt()
 
 
 def _fatal(exc):
@@ -26,7 +35,8 @@ def _fatal(exc):
 
 if __name__ == "__main__":
     try:
-        run()
+        code = run()
     except Exception as e:  # noqa - oberster Auffangnetz, damit die EXE nicht wortlos zugeht
         _fatal(e)
         sys.exit(1)
+    sys.exit(code or 0)

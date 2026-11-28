@@ -6,6 +6,8 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
+from ram import __version__
+
 from . import common
 from .common import button, caption, confirm, wait_job
 from .theme import STYLE
@@ -87,6 +89,9 @@ class MainWindow(QMainWindow):
         self.bridge.window = BridgeWindow(self)
         self.prefs = {}
         self.last_activity = time.time()
+        self._update_jid = None
+        self._update_manual = False
+        QTimer.singleShot(4000, self._auto_check_updates)  # wie die Tk-Version: kurz nach dem Start
         self.setWindowTitle("Roblox Account Manager")
         self.resize(1180, 760)
         self.setMinimumSize(980, 640)
@@ -331,6 +336,66 @@ class MainWindow(QMainWindow):
     def pick_paths(self, mode, types=()):
         """Mehrere Pfade (leere Liste bei Abbruch)."""
         return self.dialog("open", types, "", True)
+
+    # ---------- Updates ----------
+    def _auto_check_updates(self):
+        if self.bridge.store.settings.get("update_check", True):
+            self.check_updates(manual=False)
+
+    def check_updates(self, manual=True):
+        """Prüft im Hintergrund auf ein neues Release. Die Oberfläche bleibt dabei bedienbar."""
+        if self._update_jid is not None:
+            return
+        if manual:
+            self.toast("Suche nach Updates …", "ok", 2000)
+        res = self.bridge.update_check_start()
+        if not res.get("job"):
+            if manual:
+                self.toast(res.get("error", "Update-Prüfung nicht möglich"), "warn", 6000)
+            return
+        self._update_jid = res["job"]
+        self._update_manual = manual
+        QTimer.singleShot(300, self._poll_update)
+
+    def _poll_update(self):
+        st = self.bridge.job_status(self._update_jid)
+        if st.get("status") == "running":
+            QTimer.singleShot(300, self._poll_update)
+            return
+        self._update_jid = None
+        manual = self._update_manual
+        if st.get("status") != "done":
+            if manual:
+                self.toast(st.get("error") or "Update-Prüfung fehlgeschlagen", "error", 7000)
+            return
+        res = st.get("result") or {}
+        if not res.get("ok"):
+            if manual:
+                self.toast(res.get("error") or "Update-Prüfung fehlgeschlagen", "error", 7000)
+            return
+        if res.get("current"):
+            if manual:
+                self.toast(f"Du hast die aktuelle Version ({res.get('version', __version__)})", "ok")
+            return
+        self.offer_update(res)
+
+    def offer_update(self, rel):
+        if not self.bridge.store.settings.get("auto_update"):
+            notes = rel.get("notes") or "Keine Hinweise im Release."
+            text = (f"Version {rel['version']} ist verfügbar (du hast {__version__}).\n\n{notes}\n\n"
+                    "Jetzt laden und installieren? Accounts und Einstellungen bleiben erhalten, "
+                    "das Programm startet danach neu.")
+            if not confirm(self, "Update verfügbar", text, "Installieren", "Später"):
+                return
+        res = self.bridge.update_install()
+        if not res.get("job"):
+            self.toast(res.get("error", "Update nicht möglich"), "error", 8000)
+            return
+        st = wait_job(self, self.bridge, res["job"], "Update wird geladen …")
+        if st.get("status") == "done":
+            self.toast("Update installiert – das Programm startet gleich neu", "ok", 3000)
+        else:
+            self.toast(st.get("error") or "Update fehlgeschlagen", "error", 8000)
 
     # ---------- Meldungen ----------
     def toast(self, text, kind="ok", ms=None):

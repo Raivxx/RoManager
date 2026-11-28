@@ -142,6 +142,10 @@ class ToolsApi:
         return {"ok": True, "current": False, "version": rel["version"],
                 "notes": rel.get("notes") or "Keine Hinweise im Release."}
 
+    def update_check_start(self):
+        """Wie update_check, aber als Hintergrundaufgabe: die Qt-Oberfläche friert dabei nicht ein."""
+        return {"job": self.jobs.start("update_check", lambda job: self.update_check())}
+
     def update_install(self):
         rel = self._update_rel
         if not rel:

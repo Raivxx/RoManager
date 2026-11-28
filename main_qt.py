@@ -29,7 +29,7 @@ def main():
                 store.load()
             except StorageError as ex:
                 locked, load_error = True, str(ex)
-    bridge = Bridge(store, locked=locked, first_run=first_run, updates=False)
+    bridge = Bridge(store, locked=locked, first_run=first_run, updates=True)
     bridge.load_error = load_error
 
     if first_run:

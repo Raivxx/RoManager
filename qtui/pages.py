@@ -804,7 +804,7 @@ class ToolsPage(BasePage):
             ("Backups öffnen", "Die automatischen stündlichen Sicherungen.", lambda: self.open_target("backups"), "quiet"),
             ("Verlauf leeren", "Löscht die Liste der letzten Starts.", self.clear_history, "quiet"),
             ("Protokoll öffnen", "Die Log-Datei des Managers.", lambda: self.open_target("log"), "quiet"),
-            ("Auf Updates prüfen", "In dieser Version noch nicht verfügbar.", None, "primary", "updates"),
+            ("Auf Updates prüfen", "Sucht im GitHub-Repo nach einer neueren Version und installiert sie nach Rückfrage.", lambda: self.win.check_updates(manual=True), "primary", "updates"),
         ]
         self.buttons = []
 
