@@ -1,21 +1,74 @@
-"""Konten-Seite: Liste, Filter, Detailspalte mit Startbereich und alle Aktionen rund um ein Konto."""
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame, QGridLayout, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QMenu, QScrollArea, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+"""Konten-Seite nach der Vorlage: Gruppenliste mit Avataren und Statuspunkten, Detailpanel (Alias,
+Beschreibung, Starten, Folgen) und alle Aktionen rund um ein Konto."""
+import threading
+import time
 
-from .common import button, caption, confirm, copy_text, num, rel_time, wait_job
-from .theme import MUTED, RED, TEAL
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame, QHBoxLayout, QHeaderView,
+                               QLabel, QLineEdit, QMenu, QPlainTextEdit, QScrollArea, QToolButton, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout, QWidget)
 
-LIVE = {
-    "ingame": ("Im Spiel", TEAL), "online": ("Online", "#edf1f5"),
-    "offline": ("Offline", MUTED), "expired": ("Abgelaufen", RED),
-}
+from .common import button, caption, confirm, copy_text, num, wait_job
+from .theme import LEGEND, MUTED, RED
+
+LIVE = {"ingame": ("Im Spiel", "#34c77b"), "online": ("Online", "#73a9ff"),
+        "offline": ("Offline", MUTED), "expired": ("Abgelaufen", RED)}
 STATUS_FILTERS = [("Alle", "Alle"), ("Favoriten", "Favoriten"), ("Abgelaufen", "Abgelaufen"),
                   ("Im Spiel", "ingame"), ("Online", "online"), ("Offline", "offline")]
 SORTS = ["Name", "Gruppe", "Robux", "Zuletzt benutzt", "Favoriten zuerst", "Status", "Aktivität"]
-COLUMNS = ["Konto", "Status", "Robux", "Aktivität", "Geprüft"]
+DEFAULT_GROUP = "Standard"
+ALT_AFTER = 7 * 86400  # Prüfung älter als eine Woche gilt als „alt“
+LEGEND_COLORS = dict(LEGEND)
+
+
+def short_age(ts):
+    """Kurze Zeitangabe für die Liste: 'jetzt', '5m', '2h', '3d'."""
+    if not ts:
+        return "–"
+    secs = max(0, time.time() - float(ts))
+    if secs < 60:
+        return "jetzt"
+    if secs < 3600:
+        return f"{int(secs // 60)}m"
+    if secs < 86400:
+        return f"{int(secs // 3600)}h"
+    return f"{int(secs // 86400)}d"
+
+
+def _avatar_icon(png, letter, dot=None, size=40):
+    """Runder Avatar (oder Buchstabe), optional mit einem farbigen Statuspunkt unten rechts."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    if png:
+        src = QPixmap()
+        src.loadFromData(png)
+        p.drawPixmap(0, 0, src.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+    else:
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#1d2430"))
+        p.drawEllipse(0, 0, size, size)
+        p.setPen(QColor(MUTED))
+        font = p.font()
+        font.setPixelSize(int(size * 0.42))
+        font.setBold(True)
+        p.setFont(font)
+        p.drawText(pm.rect(), Qt.AlignCenter, letter or "?")
+    if dot:
+        d = max(9, size // 4)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#10151c"))
+        p.drawEllipse(size - d - 1, size - d - 1, d + 2, d + 2)
+        p.setBrush(QColor(dot))
+        p.drawEllipse(size - d, size - d, d, d)
+    p.end()
+    return QIcon(pm)
+
+
+class _Bus(QObject):
+    done = Signal(object)
 
 
 class AccountsPage(QWidget):
@@ -25,147 +78,180 @@ class AccountsPage(QWidget):
         self.bridge = win.bridge
         self.reverse = False
         self.rows = []
+        self.stats = {}
+        self.prefs = {}
+        self.groups = []
         self.loaded = False
+        self.started = set()          # in dieser Sitzung gestartete Accounts (Legende „gestartet“)
+        self._profiles = []
+        self._collapsed = set()
+        self._avatar_bytes = {}
+        self._avatar_missing = set()
+        self._avatar_pending = []
+        self._avatar_busy = False
+        self._icons = {}
+        self._bus = _Bus(self)
+        self._bus.done.connect(self._avatars_ready)
         self._build()
         self._wire()
 
     # ---------- Aufbau ----------
     def _build(self):
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(24, 22, 24, 18)
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(18, 4, 18, 12)
         outer.setSpacing(14)
 
-        head = QHBoxLayout()
-        titles = QVBoxLayout()
-        self.heading = QLabel("Konten")
-        self.heading.setProperty("role", "title")
-        titles.addWidget(self.heading)
-        self.subtitle = QLabel("Verwalte deine Roblox-Accounts und starte Spiele mit einem Klick.")
-        self.subtitle.setProperty("role", "subtitle")
-        titles.addWidget(self.subtitle)
-        head.addLayout(titles)
-        head.addStretch(1)
-        self.btn_refresh = button("Aktivität prüfen")
-        self.btn_all = button("Alle starten", "primary")
-        self.btn_add = button("Konto hinzufügen")
-        for b in (self.btn_refresh, self.btn_all, self.btn_add):
-            head.addWidget(b)
-        outer.addLayout(head)
-
-        tools = QHBoxLayout()
-        tools.setSpacing(8)
-        self.filter = QComboBox()
-        for label, _key in STATUS_FILTERS:
-            self.filter.addItem(label, _key)
-        self.sort = QComboBox()
-        self.sort.addItems(SORTS)
-        self.btn_rev = button("↑")
-        self.btn_rev.setFixedWidth(40)
-        self.count_lbl = QLabel("")
-        self.count_lbl.setProperty("role", "muted")
-        tools.addWidget(QLabel("Filter"))
-        tools.addWidget(self.filter)
-        tools.addWidget(QLabel("Sortierung"))
-        tools.addWidget(self.sort)
-        tools.addWidget(self.btn_rev)
-        tools.addStretch(1)
-        tools.addWidget(self.count_lbl)
-        outer.addLayout(tools)
-
-        body = QHBoxLayout()
-        body.setSpacing(16)
-        self.table = QTableWidget(0, len(COLUMNS))
-        self.table.setHorizontalHeaderLabels(COLUMNS)
-        self.table.verticalHeader().hide()
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        left = QVBoxLayout()
+        left.setSpacing(6)
+        self.table = QTreeWidget()
+        self.table.setHeaderHidden(True)
+        self.table.setColumnCount(2)
+        self.table.setIconSize(QSize(40, 40))
+        self.table.setIndentation(18)
+        self.table.setRootIsDecorated(True)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.setShowGrid(False)
-        self.table.setAlternatingRowColors(False)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
-        hh = self.table.horizontalHeader()
+        self.table.setAnimated(False)
+        hh = self.table.header()
+        hh.setStretchLastSection(False)
         hh.setSectionResizeMode(0, QHeaderView.Stretch)
-        for i in range(1, len(COLUMNS)):
-            hh.setSectionResizeMode(i, QHeaderView.ResizeToContents)
-        body.addWidget(self.table, 1)
-
-        self.detail = QFrame()
-        self.detail.setProperty("role", "panel")
-        self.detail.setFixedWidth(330)
-        dcol = QVBoxLayout(self.detail)
-        dcol.setContentsMargins(0, 0, 0, 0)
-        dcol.setSpacing(0)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.NoFrame)
-        self.info = QWidget()
-        self.info_col = QVBoxLayout(self.info)
-        self.info_col.setContentsMargins(18, 18, 18, 14)
-        self.info_col.setSpacing(12)
-        self.info_col.addStretch(1)
-        self.scroll.setWidget(self.info)
-        dcol.addWidget(self.scroll, 1)
-        dcol.addWidget(self._launch_bar())
-        body.addWidget(self.detail)
-        outer.addLayout(body, 1)
-
+        hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        left.addWidget(self.table, 1)
         self.empty = QLabel("")
         self.empty.setAlignment(Qt.AlignCenter)
         self.empty.setProperty("role", "muted")
-        outer.addWidget(self.empty)
+        left.addWidget(self.empty)
+        outer.addLayout(left, 1)
 
-    def _launch_bar(self):
-        bar = QFrame()
-        bar.setStyleSheet("QFrame { border-top: 1px solid #1a2029; }")
-        col = QVBoxLayout(bar)
-        col.setContentsMargins(16, 14, 16, 14)
-        col.setSpacing(8)
-        col.addWidget(caption("START"))
-        prow = QHBoxLayout()
+        # Die Filter- und Sortierwerte kommen aus der Kopfleiste des Fensters; die Auswahl hält diese Felder.
+        self.filter = QComboBox()
+        for label, key in STATUS_FILTERS:
+            self.filter.addItem(label, key)
+        self.sort = QComboBox()
+        self.sort.addItems(SORTS)
         self.profile = QComboBox()
-        self.profile.setMinimumWidth(120)
-        self.profile_save = button("Speichern")
-        self.profile_del = button("Löschen")
-        prow.addWidget(self.profile, 1)
-        prow.addWidget(self.profile_save)
-        prow.addWidget(self.profile_del)
-        col.addLayout(prow)
-        self.place = QLineEdit()
-        self.place.setPlaceholderText("z. B. 7711635737")
-        self.job = QLineEdit()
-        self.data = QLineEdit()
-        for label, field in (("Place-ID", self.place), ("Job-ID oder Privat-Link", self.job), ("Launch-Daten", self.data)):
-            col.addWidget(QLabel(label))
-            col.addWidget(field)
-        self.btn_start = button("Ausgewählte starten", "primary")
-        col.addWidget(self.btn_start)
-        arow = QHBoxLayout()
-        self.btn_check = button("Prüfen")
-        self.btn_fav = button("Favorit")
-        self.btn_remove = button("Entfernen", "danger")
-        for b in (self.btn_check, self.btn_fav, self.btn_remove):
-            arow.addWidget(b)
-        col.addLayout(arow)
-        return bar
+        for w in (self.filter, self.sort, self.profile):
+            w.setParent(self)
+            w.hide()
 
-    # ---------- Verdrahtung ----------
+        self.detail = QFrame()
+        self.detail.setObjectName("detail")
+        self.detail.setFixedWidth(300)
+        dv = QVBoxLayout(self.detail)
+        dv.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        inner = QWidget()
+        col = QVBoxLayout(inner)
+        col.setContentsMargins(20, 18, 20, 18)
+        col.setSpacing(8)
+
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        self.id_avatar = QLabel()
+        self.id_avatar.setFixedSize(56, 56)
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        self.id_name = QLabel("")
+        self.id_name.setProperty("role", "h2")
+        self.id_name.setWordWrap(True)
+        self.id_status = QLabel("")
+        self.id_meta = QLabel("")
+        self.id_meta.setProperty("role", "small")
+        titles.addWidget(self.id_name)
+        titles.addWidget(self.id_status)
+        titles.addWidget(self.id_meta)
+        head.addWidget(self.id_avatar)
+        head.addLayout(titles, 1)
+        col.addLayout(head)
+        money = QHBoxLayout()
+        self.id_money = QLabel("")
+        self.id_money.setProperty("role", "gold")
+        self.id_valid = QLabel("")
+        money.addWidget(self.id_money)
+        money.addWidget(self.id_valid)
+        money.addStretch(1)
+        col.addLayout(money)
+        col.addSpacing(8)
+
+        col.addWidget(caption("ALIAS"))
+        arow = QHBoxLayout()
+        self.alias = QLineEdit()
+        self.alias.setPlaceholderText("Alias")
+        self.alias_btn = button("Setzen")
+        arow.addWidget(self.alias, 1)
+        arow.addWidget(self.alias_btn)
+        col.addLayout(arow)
+
+        col.addWidget(caption("BESCHREIBUNG"))
+        self.desc = QPlainTextEdit()
+        self.desc.setPlaceholderText("Beschreibung")
+        self.desc.setFixedHeight(84)
+        col.addWidget(self.desc)
+        drow = QHBoxLayout()
+        drow.addStretch(1)
+        self.desc_btn = button("Beschreibung setzen")
+        drow.addWidget(self.desc_btn)
+        col.addLayout(drow)
+        col.addSpacing(8)
+
+        srow = QHBoxLayout()
+        srow.addWidget(caption("STARTEN"), 1)
+        self.profile_btn = QToolButton()
+        self.profile_btn.setObjectName("tool")
+        self.profile_btn.setText("⚙")
+        self.profile_btn.setToolTip("Profile")
+        self.profile_btn.setPopupMode(QToolButton.InstantPopup)
+        self.profile_menu = QMenu(self)
+        self.profile_btn.setMenu(self.profile_menu)
+        srow.addWidget(self.profile_btn)
+        col.addLayout(srow)
+        for label, attr, placeholder in (("Place", "place", "z. B. 7711635737"),
+                                         ("Job", "job", "Job-ID oder Privat-Link"),
+                                         ("Daten", "data", "Launch-Daten")):
+            r = QHBoxLayout()
+            name = QLabel(label)
+            name.setProperty("role", "muted")
+            name.setFixedWidth(44)
+            field = QLineEdit()
+            field.setPlaceholderText(placeholder)
+            setattr(self, attr, field)
+            r.addWidget(name)
+            r.addWidget(field, 1)
+            col.addLayout(r)
+        self.btn_start = button("Server beitreten")
+        col.addWidget(self.btn_start)
+        col.addSpacing(8)
+
+        col.addWidget(caption("FOLGEN"))
+        frow = QHBoxLayout()
+        self.follow = QLineEdit()
+        self.follow.setPlaceholderText("Benutzername")
+        self.follow_btn = button("Folgen")
+        frow.addWidget(self.follow, 1)
+        frow.addWidget(self.follow_btn)
+        col.addLayout(frow)
+        col.addStretch(1)
+        scroll.setWidget(inner)
+        dv.addWidget(scroll, 1)
+        outer.addWidget(self.detail)
+
+    # ---------- Verdrahtung und Tastenkürzel ----------
     def _wire(self):
-        self.btn_refresh.clicked.connect(self.presence_refresh)
-        self.btn_all.clicked.connect(self.start_all)
-        self.btn_add.clicked.connect(self.add_account)
-        self.filter.currentIndexChanged.connect(lambda _i: self.refresh())
-        self.sort.currentIndexChanged.connect(lambda _i: self.refresh())
-        self.btn_rev.clicked.connect(self.toggle_reverse)
         self.table.itemSelectionChanged.connect(self.update_detail)
-        self.table.doubleClicked.connect(self.double_clicked)
+        self.table.itemDoubleClicked.connect(self.double_clicked)
+        self.table.itemCollapsed.connect(lambda it: self._remember_group(it, True))
+        self.table.itemExpanded.connect(lambda it: self._remember_group(it, False))
         self.table.customContextMenuRequested.connect(self.context_menu)
-        self.profile.currentIndexChanged.connect(self.profile_picked)
-        self.profile_save.clicked.connect(self.save_profile)
-        self.profile_del.clicked.connect(self.delete_profile)
+        self.alias_btn.clicked.connect(self.save_alias)
+        self.desc_btn.clicked.connect(self.save_desc)
         self.btn_start.clicked.connect(self.start_selected)
-        self.btn_check.clicked.connect(lambda: self.check(self.selected_uids()))
-        self.btn_fav.clicked.connect(lambda: self.toggle_fav(self.selected_uids()))
-        self.btn_remove.clicked.connect(lambda: self.remove(self.selected_uids()))
+        self.follow_btn.clicked.connect(self.follow_user)
+        self.follow.returnPressed.connect(self.follow_user)
+        self.profile_menu.aboutToShow.connect(self._fill_profile_menu)
         self._keys = []
         self.bind_keys()
 
@@ -190,7 +276,7 @@ class AccountsPage(QWidget):
             sc.activated.connect(fn)
             self._keys.append(sc)
 
-    # ---------- Zustand für die Kopfzeile ----------
+    # ---------- Kopfleisten-Werte ----------
     def query(self):
         return self.win.search.text() if hasattr(self.win, "search") else ""
 
@@ -205,10 +291,33 @@ class AccountsPage(QWidget):
     def sort_name(self):
         return self.sort.currentText()
 
+    def cycle_sort(self):
+        self.sort.setCurrentIndex((self.sort.currentIndex() + 1) % self.sort.count())
+        self.refresh()
+
     def toggle_reverse(self):
         self.reverse = not self.reverse
-        self.btn_rev.setText("↓" if self.reverse else "↑")
         self.refresh()
+
+    def toggle_select_all(self):
+        """Alle sichtbaren Konten auswählen oder die Auswahl aufheben."""
+        total = sum(1 for i in range(self.table.topLevelItemCount())
+                    for _ in range(self.table.topLevelItem(i).childCount()))
+        if total and len(self.selected_uids()) == total:
+            self.table.clearSelection()
+        else:
+            self.table.selectAll()
+
+    def toggle_detail(self, show):
+        self.detail.setVisible(bool(show))
+
+    def _sync_topbar(self):
+        btn = getattr(self.win, "sort_btn", None)
+        if btn is not None:
+            btn.setText(self.sort.currentText())
+        rev = getattr(self.win, "rev_btn", None)
+        if rev is not None:
+            rev.setText("↓" if self.reverse else "↑")
 
     # ---------- Laden ----------
     def show_page(self):
@@ -229,22 +338,12 @@ class AccountsPage(QWidget):
             self.job.setText(s.get("default_job_id", ""))
             self.data.setText(s.get("default_launch_data", ""))
         self.fill_profiles(res.get("profiles", []))
-        self.heading.setText("Konten")
-        self.subtitle.setText(f"{self.stats.get('total', 0)} Profile · {self.stats.get('ok', 0)} gültig · "
-                              f"{self.stats.get('ingame', 0)} im Spiel")
-        self.fill_table()
+        self._sync_topbar()
+        self.fill_tree()
         self.update_detail()
 
     def fill_profiles(self, profiles):
-        current = self.profile.currentData()
-        self.profile.blockSignals(True)
-        self.profile.clear()
-        self.profile.addItem("Profil wählen …", "")
-        for p in profiles:
-            self.profile.addItem(p["name"], p)
-        idx = self.profile.findData(current) if current else 0
-        self.profile.setCurrentIndex(max(0, idx))
-        self.profile.blockSignals(False)
+        self._profiles = list(profiles)
 
     def visible_rows(self):
         live = self.live_filter()
@@ -254,187 +353,215 @@ class AccountsPage(QWidget):
             return [a for a in self.rows if a.get("live") in ("online", "ingame")]
         return [a for a in self.rows if a.get("live") == live]
 
-    def fill_table(self):
+    def _status_color(self, a):
+        """Farbe des Statuspunkts nach der Legende; None, wenn nichts Besonderes zutrifft."""
+        if a.get("live") == "expired":
+            return LEGEND_COLORS["ungültig"]
+        p = self.bridge.presence.get(a.get("user_id")) or {}
+        if p.get("type") == 3:
+            return LEGEND_COLORS["studio"]
+        if a.get("live") == "ingame":
+            return LEGEND_COLORS["im Spiel"]
+        if a.get("live") == "online":
+            return LEGEND_COLORS["online"]
+        if a.get("user_id") in self.started:
+            return LEGEND_COLORS["gestartet"]
+        if not a.get("checked") or time.time() - float(a["checked"]) > ALT_AFTER:
+            return LEGEND_COLORS["alt"]
+        return None
+
+    def _icon_for(self, a):
+        uid = a.get("user_id")
+        png = self._avatar_bytes.get(uid)
+        dot = self._status_color(a)
+        key = (uid, bool(png), dot)
+        if key not in self._icons:
+            letter = (a.get("username") or "?")[:1].upper()
+            self._icons[key] = _avatar_icon(png, letter, dot)
+        return self._icons[key]
+
+    def fill_tree(self):
         keep = set(self.selected_uids())
         rows = self.visible_rows()
-        self.table.setUpdatesEnabled(False)
-        self.table.setRowCount(0)
+        groups = {}
         for a in rows:
-            r = self.table.rowCount()
-            self.table.insertRow(r)
-            name = ("★ " if a.get("favorite") else "") + (a.get("username") or "")
-            sub = a.get("group") or a.get("display_name") or ""
-            if a.get("notes"):
-                sub = f"{sub} · {a['notes']}" if sub else a["notes"]
-            first = QTableWidgetItem(f"{name}\n{sub}")
-            first.setData(Qt.UserRole, a.get("user_id"))
-            self.table.setItem(r, 0, first)
-            label, color = LIVE.get(a.get("live"), LIVE["offline"])
-            status = QTableWidgetItem(f"● {label}")
-            status.setForeground(_qcolor(color))
-            self.table.setItem(r, 1, status)
-            robux = QTableWidgetItem(f"R$ {num(a.get('robux'))}")
-            robux.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            self.table.setItem(r, 2, robux)
-            self.table.setItem(r, 3, QTableWidgetItem(a.get("activity") or "–"))
-            checked = rel_time(a.get("checked")) if a.get("checked") else "–"
-            self.table.setItem(r, 4, QTableWidgetItem(checked))
-            if a.get("user_id") in keep:
-                self.table.selectRow(r)
+            groups.setdefault(a.get("group") or DEFAULT_GROUP, []).append(a)
+        self.table.blockSignals(True)
+        self.table.setUpdatesEnabled(False)
+        self.table.clear()
+        for gname, items in groups.items():
+            gi = QTreeWidgetItem(self.table)
+            gi.setFlags(Qt.ItemIsEnabled)
+            gi.setData(0, Qt.UserRole + 1, gname)
+            collapsed = gname in self._collapsed
+            gi.setText(0, f"{'▸' if collapsed else '▾'}  {gname}   {len(items)}")
+            gi.setExpanded(not collapsed)
+            for a in items:
+                child = QTreeWidgetItem(gi)
+                uid = a.get("user_id")
+                child.setData(0, Qt.UserRole, uid)
+                name = a.get("alias") or a.get("username") or ""
+                child.setText(0, ("★ " if a.get("favorite") else "") + name)
+                child.setIcon(0, self._icon_for(a))
+                child.setText(1, short_age(a.get("checked")))
+                child.setForeground(1, QColor(MUTED))
+                child.setToolTip(0, a.get("activity") or "")
+                if uid in keep:
+                    child.setSelected(True)
         self.table.setUpdatesEnabled(True)
-        total = len(self.rows)
-        self.count_lbl.setText(f"{len(rows)} von {total}" if len(rows) != total else f"{total} Konten")
+        self.table.blockSignals(False)
         if not self.rows:
-            self.empty.setText("Noch keine Konten – füge eines über „Konto hinzufügen“ hinzu.")
+            self.empty.setText("Noch keine Konten – füge eines über „Hinzufügen“ hinzu.")
         elif not rows:
             self.empty.setText("Keine Treffer – passe Suche oder Filter an.")
         else:
             self.empty.setText("")
+        self._request_avatars(rows)
+
+    def _remember_group(self, item, collapsed):
+        gname = item.data(0, Qt.UserRole + 1)
+        if gname is None:
+            return
+        if collapsed:
+            self._collapsed.add(gname)
+        else:
+            self._collapsed.discard(gname)
+        item.setText(0, f"{'▸' if collapsed else '▾'}  {gname}   {item.childCount()}")
+
+    # ---------- Avatare (laden im Hintergrund) ----------
+    def _request_avatars(self, rows):
+        if self._avatar_busy:
+            return
+        missing = [a["user_id"] for a in rows
+                   if a.get("user_id") not in self._avatar_bytes and a.get("user_id") not in self._avatar_missing]
+        if not missing:
+            return
+        self._avatar_busy = True
+        self._avatar_pending = missing[:100]
+        uids = list(self._avatar_pending)
+        threading.Thread(target=lambda: self._bus.done.emit(self.bridge.avatars(uids)), daemon=True).start()
+
+    def _avatars_ready(self, data):
+        self._avatar_busy = False
+        got = data or {}
+        for uid in self._avatar_pending:
+            if uid in got:
+                self._avatar_bytes[uid] = got[uid]
+            else:
+                self._avatar_missing.add(uid)
+        self._icons.clear()
+        self._apply_icons()
+        self._request_avatars(self.visible_rows())
+
+    def _apply_icons(self):
+        """Nur die Bilder neu setzen – die Felder im Detailpanel bleiben unverändert."""
+        for i in range(self.table.topLevelItemCount()):
+            group = self.table.topLevelItem(i)
+            for j in range(group.childCount()):
+                child = group.child(j)
+                a = next((r for r in self.rows if r.get("user_id") == child.data(0, Qt.UserRole)), None)
+                if a is not None:
+                    child.setIcon(0, self._icon_for(a))
+        sel = self.selected_accounts()
+        if len(sel) == 1:
+            self._set_id_avatar(sel[0])
 
     # ---------- Auswahl und Detail ----------
     def selected_uids(self):
         out = []
-        for idx in self.table.selectionModel().selectedRows():
-            item = self.table.item(idx.row(), 0)
-            if item is not None:
-                out.append(item.data(Qt.UserRole))
+        for item in self.table.selectedItems():
+            uid = item.data(0, Qt.UserRole)
+            if uid is not None and uid not in out:
+                out.append(uid)
         return out
 
     def selected_accounts(self):
         wanted = set(self.selected_uids())
         return [a for a in self.rows if a.get("user_id") in wanted]
 
+    def _set_id_avatar(self, a):
+        self.id_avatar.setPixmap(self._icon_for(a).pixmap(56, 56))
+
     def update_detail(self):
-        while self.info_col.count():
-            _dispose(self.info_col.takeAt(0))
         sel = self.selected_accounts()
-        if not sel:
-            self.info_col.addWidget(self._text_block(
-                "Wähle ein Konto", "Klicke auf einen Account. Mit Strg oder Umschalt wählst du mehrere aus."))
-            self.set_selection_buttons(False)
-            self.info_col.addStretch(1)
-            return
-        self.set_selection_buttons(True)
-        if len(sel) > 1:
+        has, multi = bool(sel), len(sel) > 1
+        single = has and not multi
+        self.btn_start.setEnabled(has)
+        self.follow_btn.setEnabled(has)
+        self.follow.setEnabled(has)
+        for w in (self.alias, self.alias_btn, self.desc, self.desc_btn):
+            w.setEnabled(single)
+        if not has:
+            self.id_avatar.clear()
+            self.id_name.setText("Kein Konto gewählt")
+            self.id_status.setText("Klicke auf ein Konto. Mit Strg oder Umschalt wählst du mehrere aus.")
+            self.id_status.setStyleSheet("")
+            self.id_meta.setText("")
+            self.id_money.setText("")
+            self.id_valid.setText("")
+            self.alias.clear()
+            self.desc.clear()
+        elif multi:
             robux = sum(a.get("robux") or 0 for a in sel)
-            self.info_col.addWidget(self._text_block(f"{len(sel)} Konten gewählt", f"Robux gesamt: {num(robux)}"))
-            row = QGridLayout()
-            row.setSpacing(8)
-            for i, (label, fn) in enumerate((("Gruppe…", self.edit_group), ("Notiz…", self.edit_note),
-                                             ("Preset…", self.edit_preset), ("FPS…", self.edit_fps))):
-                b = button(label)
-                b.clicked.connect(fn)
-                row.addWidget(b, i // 2, i % 2)
-            self.info_col.addLayout(row)
-            self.info_col.addStretch(1)
+            self.id_avatar.clear()
+            self.id_name.setText(f"{len(sel)} Konten gewählt")
+            self.id_status.setText("Die Startfelder und Folgen gelten für alle gewählten Konten.")
+            self.id_status.setStyleSheet("")
+            self.id_meta.setText("")
+            self.id_money.setText(f"R$ {num(robux)} gesamt")
+            self.id_valid.setText("")
+            self.alias.clear()
+            self.desc.clear()
+        else:
+            a = sel[0]
+            self._set_id_avatar(a)
+            self.id_name.setText(a.get("username") or "")
+            label, color = LIVE.get(a.get("live"), LIVE["offline"])
+            self.id_status.setText(f"● {label}")
+            self.id_status.setStyleSheet(f"color: {color}; font-weight: 600;")
+            self.id_meta.setText(f"ID: {a.get('user_id')}")
+            self.id_money.setText(f"R$ {num(a.get('robux'))}")
+            expired = a.get("status") == "expired"
+            self.id_valid.setText("Abgelaufen" if expired else "Gültig")
+            self.id_valid.setStyleSheet(f"color: {RED if expired else '#34c77b'}; font-weight: 600;")
+            self.alias.setText(a.get("alias") or "")
+            self.desc.setPlainText(a.get("notes") or "")
+        self.win.update_status()
+
+    def save_alias(self):
+        uids = self.selected_uids()
+        if len(uids) != 1:
             return
-        a = sel[0]
-        self.info_col.addWidget(self._identity(a))
-        self.info_col.addLayout(self._actions_row([
-            ("Favorit entfernen" if a.get("favorite") else "Favorit", lambda: self.toggle_fav([a["user_id"]])),
-            ("Prüfen", lambda: self.check([a["user_id"]])),
-            ("Profil", lambda: self.bridge.open_profile(a["user_id"])),
-        ]))
-        grid = QGridLayout()
-        grid.setSpacing(8)
-        cells = [("Robux", num(a.get("robux")), "gold"), ("Status", "Abgelaufen" if a.get("status") == "expired" else "Gültig", ""),
-                 ("Gruppe", a.get("group") or "–", ""), ("Geprüft", rel_time(a.get("checked")) if a.get("checked") else "–", "")]
-        for i, (label, value, cls) in enumerate(cells):
-            cell = QFrame()
-            cell.setProperty("role", "statCard")
-            cc = QVBoxLayout(cell)
-            cc.setContentsMargins(10, 8, 10, 8)
-            small = QLabel(label)
-            small.setProperty("role", "small")
-            big = QLabel(value)
-            big.setProperty("role", cls or "h2")
-            big.setWordWrap(True)
-            cc.addWidget(small)
-            cc.addWidget(big)
-            grid.addWidget(cell, i // 2, i % 2)
-        self.info_col.addLayout(grid)
-        self.info_col.addWidget(caption("GRUPPE"))
-        group = QLineEdit(a.get("group") or "")
-        group.setPlaceholderText("z. B. Main, Alt oder Trading")
-        group.editingFinished.connect(lambda: self._save_group_inline(a["user_id"], group.text()))
-        self.info_col.addWidget(group)
-        self.info_col.addWidget(caption("NOTIZ UND EINSTELLUNGEN"))
-        self.info_col.addLayout(self._actions_row([
-            ("Notiz ändern" if a.get("notes") else "Notiz", self.edit_note),
-            (f"Preset: {a.get('gfx_preset') or 'global'}", self.edit_preset),
-            (f"FPS: {'global' if a.get('fps') is None else a.get('fps')}", self.edit_fps),
-        ]))
-        if a.get("notes"):
-            note = QLabel(a["notes"])
-            note.setWordWrap(True)
-            note.setProperty("role", "muted")
-            self.info_col.addWidget(note)
-        self.info_col.addWidget(caption("AKTIONEN"))
-        self.info_col.addLayout(self._actions_row([
-            ("Cookie kopieren", lambda: self.copy_cookie(a["user_id"])),
-            ("Entfernen", lambda: self.remove([a["user_id"]])),
-        ]))
-        self.info_col.addStretch(1)
+        self.bridge.set_alias(uids, self.alias.text())
+        self.win.toast("Alias gespeichert")
+        self.win.refresh()
 
-    def _text_block(self, title, text):
-        w = QWidget()
-        col = QVBoxLayout(w)
-        col.setContentsMargins(0, 0, 0, 0)
-        t = QLabel(title)
-        t.setProperty("role", "h2")
-        d = QLabel(text)
-        d.setWordWrap(True)
-        d.setProperty("role", "muted")
-        col.addWidget(t)
-        col.addWidget(d)
-        return w
-
-    def _identity(self, a):
-        w = QWidget()
-        col = QVBoxLayout(w)
-        col.setContentsMargins(0, 0, 0, 0)
-        name = QLabel(("★ " if a.get("favorite") else "") + (a.get("username") or ""))
-        name.setProperty("role", "h2")
-        sub = QLabel(f"{a.get('display_name') or ''} · ID {a.get('user_id')}")
-        sub.setProperty("role", "muted")
-        label, color = LIVE.get(a.get("live"), LIVE["offline"])
-        pill = QLabel(f"● {label}")
-        pill.setStyleSheet(f"color: {color}; font-weight: 600;")
-        col.addWidget(name)
-        col.addWidget(sub)
-        col.addWidget(pill)
-        return w
-
-    def _actions_row(self, items):
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        for label, fn in items:
-            b = button(label)
-            b.clicked.connect(fn)
-            row.addWidget(b)
-        return row
-
-    def _start_button(self):
-        b = button("Starten", "primary")
-        b.clicked.connect(self.start_selected)
-        return b
-
-    def set_selection_buttons(self, on):
-        for b in (self.btn_start, self.btn_check, self.btn_fav, self.btn_remove):
-            b.setEnabled(on)
-
-    def _save_group_inline(self, uid, text):
-        current = next((a.get("group") for a in self.rows if a.get("user_id") == uid), "")
-        if (text or "") == (current or ""):
+    def save_desc(self):
+        uids = self.selected_uids()
+        if len(uids) != 1:
             return
-        self.bridge.set_group([uid], text)
-        self.win.toast("Gruppe gespeichert")
-        self.refresh()
+        self.bridge.set_notes(uids, self.desc.toPlainText())
+        self.win.toast("Beschreibung gespeichert")
+        self.win.refresh()
+
+    def follow_user(self):
+        name = self.follow.text().strip()
+        uids = self.selected_uids()
+        if not uids:
+            return self.win.toast("Wähle zuerst Accounts aus", "warn")
+        if not name:
+            return self.win.toast("Gib einen Benutzernamen ein", "warn")
+        res = self.bridge.follow_user(name)
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Folgen nicht möglich"), "warn", 5000)
+        self.win.start_accounts(uids, res.get("place", ""), res.get("job", ""), "", res.get("where", ""))
 
     # ---------- Ereignisse ----------
-    def double_clicked(self, index):
+    def double_clicked(self, item, _column):
+        uid = item.data(0, Qt.UserRole)
+        if uid is None:
+            return
         action = self.prefs.get("dblclick_action", "Beitreten")
-        uid = self.table.item(index.row(), 0).data(Qt.UserRole)
         if action == "Beitreten":
             self.start_selected()
         elif action == "Profil öffnen":
@@ -442,11 +569,12 @@ class AccountsPage(QWidget):
 
     def context_menu(self, pos):
         item = self.table.itemAt(pos)
-        if item is None:
+        uid = item.data(0, Qt.UserRole) if item is not None else None
+        if uid is None:
             return
-        uid = self.table.item(item.row(), 0).data(Qt.UserRole)
         if uid not in self.selected_uids():
-            self.table.selectRow(item.row())
+            self.table.clearSelection()
+            item.setSelected(True)
         uids = self.selected_uids()
         one = uids[0]
         menu = QMenu(self)
@@ -466,7 +594,7 @@ class AccountsPage(QWidget):
             act.triggered.connect(e[1])
         menu.exec(self.table.viewport().mapToGlobal(pos))
 
-    # ---------- Aktionen ----------
+    # ---------- Starten ----------
     def launch_fields(self):
         return self.place.text().strip(), self.job.text().strip(), self.data.text().strip()
 
@@ -550,6 +678,47 @@ class AccountsPage(QWidget):
             return self.win.toast(res.get("error", "Kein Server gefunden"), "warn", 5000)
         self.win.start_accounts(others, res.get("place", ""), res.get("job", ""), "", res.get("where", ""))
 
+    # ---------- Profile (Zahnrad neben „Starten“) ----------
+    def _fill_profile_menu(self):
+        self.profile_menu.clear()
+        self.profile_menu.addAction("Aktuelle Felder als Profil speichern…", self.save_profile)
+        self.profile_menu.addSeparator()
+        if not self._profiles:
+            off = self.profile_menu.addAction("Noch keine Profile")
+            off.setEnabled(False)
+            return
+        load = self.profile_menu.addMenu("Profil laden")
+        for p in self._profiles:
+            load.addAction(p["name"], lambda p=p: self.load_profile(p))
+        dele = self.profile_menu.addMenu("Profil löschen")
+        for p in self._profiles:
+            dele.addAction(p["name"], lambda p=p: self.delete_profile(p["name"]))
+
+    def load_profile(self, p):
+        self.place.setText(p.get("place", ""))
+        self.job.setText(p.get("job", ""))
+        self.data.setText(p.get("data", ""))
+
+    def save_profile(self):
+        from .common import ask_form
+        place, job, data = self.launch_fields()
+        vals = ask_form(self, "Profil speichern", "Place-ID, Job-ID und Daten werden unter diesem Namen gespeichert.",
+                        [{"name": "name", "label": "Name des Profils", "required": True}])
+        if vals is None:
+            return
+        res = self.bridge.profiles_save(vals["name"], place, job, data)
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Speichern nicht möglich"), "error")
+        self.win.toast(f"Profil „{vals['name'].strip()}“ gespeichert")
+        self.win.refresh()
+
+    def delete_profile(self, name):
+        if not confirm(self, "Profil löschen", f"Profil „{name}“ löschen?", "Löschen"):
+            return
+        self.bridge.profiles_delete(name)
+        self.win.refresh()
+
+    # ---------- Gruppe, Notiz, Preset, FPS ----------
     def _first_selected(self):
         sel = self.selected_accounts()
         return sel[0] if sel else {}
@@ -604,51 +773,3 @@ class AccountsPage(QWidget):
             return self.win.toast(res.get("error", "Speichern nicht möglich"), "error")
         self.win.toast("FPS-Limit gespeichert")
         self.win.refresh()
-
-    def profile_picked(self, _index):
-        p = self.profile.currentData()
-        if not p:
-            return
-        self.place.setText(p.get("place", ""))
-        self.job.setText(p.get("job", ""))
-        self.data.setText(p.get("data", ""))
-
-    def save_profile(self):
-        from .common import ask_form
-        place, job, data = self.launch_fields()
-        vals = ask_form(self, "Profil speichern", "Place-ID, Job-ID und Data werden unter diesem Namen gespeichert.",
-                        [{"name": "name", "label": "Name des Profils", "required": True,
-                          "value": self.profile.currentText() if self.profile.currentData() else ""}])
-        if vals is None:
-            return
-        res = self.bridge.profiles_save(vals["name"], place, job, data)
-        if not res.get("ok"):
-            return self.win.toast(res.get("error", "Speichern nicht möglich"), "error")
-        self.win.toast(f"Profil „{vals['name'].strip()}“ gespeichert")
-        self.win.refresh()
-
-    def delete_profile(self):
-        name = self.profile.currentData() and self.profile.currentData()["name"]
-        if not name:
-            return self.win.toast("Bitte zuerst ein Profil wählen", "warn")
-        if not confirm(self, "Profil löschen", f"Profil „{name}“ löschen?", "Löschen"):
-            return
-        self.bridge.profiles_delete(name)
-        self.win.refresh()
-
-
-def _dispose(item):
-    """Entfernt ein Layout-Element samt Widgets, damit keine alten Karten übrig bleiben."""
-    if item is None:
-        return
-    if item.widget() is not None:
-        item.widget().deleteLater()
-    elif item.layout() is not None:
-        lay = item.layout()
-        while lay.count():
-            _dispose(lay.takeAt(0))
-
-
-def _qcolor(hex_value):
-    from PySide6.QtGui import QColor
-    return QColor(hex_value)

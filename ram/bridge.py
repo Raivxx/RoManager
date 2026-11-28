@@ -20,7 +20,7 @@ from .storage import DEFAULT_SETTINGS, Store, StorageError, password_problem
 SORTS = {"Name": "username", "Gruppe": "group", "Robux": "robux", "Zuletzt benutzt": "last",
          "Favoriten zuerst": "fav", "Status": "st", "Aktivität": "act"}
 PUBLIC = ("user_id", "username", "display_name", "group", "status", "robux", "favorite", "last_used", "checked",
-          "notes", "gfx_preset", "fps")
+          "notes", "gfx_preset", "fps", "alias")
 CHECK_TICK = 30  # Sekunden zwischen den Prüfungen des Hintergrund-Zählers
 
 
@@ -370,6 +370,37 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
             a["notes"] = (text or "").strip()
         self.store.save()
         return {"ok": True}
+
+    def set_alias(self, uids, alias):
+        for a in self._find(uids):
+            a["alias"] = (alias or "").strip()
+        self.store.save()
+        return {"ok": True}
+
+    def avatars(self, uids):
+        """{user_id: PNG-Bytes} der runden Kopf-Avatare. Bei Netzfehlern leer."""
+        try:
+            return api.headshots_batch(list(uids), 48)
+        except (roblox.RobloxError, OSError, ValueError):
+            return {}
+
+    def follow_user(self, name):
+        """Folgen: die gewählten Accounts treten dem Spiel bei, in dem der Benutzer gerade ist."""
+        name = (name or "").strip()
+        if not name:
+            return {"ok": False, "error": "Benutzernamen eingeben"}
+        probe = next((a for a in self.store.accounts if a.get("status") != "expired" and a.get("cookie")), None)
+        if probe is None:
+            return {"ok": False, "error": "Kein gültiger Account zum Abfragen"}
+        try:
+            uid = api.user_id_by_name(name)
+            res = api.presence(probe["cookie"], [uid])
+        except (roblox.RobloxError, OSError, ValueError) as ex:
+            return {"ok": False, "error": str(ex)}
+        p = res.get(uid) or {}
+        if p.get("type") != 2 or not p.get("job") or not p.get("place"):
+            return {"ok": False, "error": f"{name} ist in keinem beitretbaren Spiel"}
+        return {"ok": True, "place": str(p["place"]), "job": p["job"], "where": p.get("where", "")}
 
     def set_gfx_preset(self, uids, name):
         """Grafik-Preset für die gewählten Accounts. Leer = die globalen Grafik-Einstellungen."""

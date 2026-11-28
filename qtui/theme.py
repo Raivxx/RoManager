@@ -14,6 +14,10 @@ BLUE = "#73a9ff"
 AMBER = "#f4bd65"
 RED = "#f07986"
 
+# Legende der Statusleiste und Farben der Statuspunkte in der Liste (gleiche Namen wie in der Vorlage).
+LEGEND = [("ungültig", RED), ("alt", "#ff9248"), ("gestartet", AMBER), ("online", BLUE),
+          ("im Spiel", "#34c77b"), ("studio", "#b59cff")]
+
 # Akzentfarben wie in der Tk-Oberfläche (ram/theme.py); Namen kommen aus ram/schema.py.
 ACCENT_HEX = {"Türkis": "#20b9d2", "Blau": "#4c8dff", "Violett": "#7c6cff", "Grün": "#34c77b", "Pink": "#ff5c9a", "Orange": "#ff9248", "Rot": "#ef5350"}
 
@@ -80,6 +84,21 @@ QTableWidget::item, QListWidget::item {{ padding: 8px 10px; border-bottom: 1px s
 QTableWidget::item:selected, QListWidget::item:selected {{ background: rgba(72,214,189,.13); color: {TEXT}; }}
 QHeaderView::section {{ background: {PANEL}; color: {MUTED}; border: 0; border-bottom: 1px solid {LINE}; padding: 8px 10px; font-size: 10px; font-weight: 700; }}
 QListWidget#navList {{ background: transparent; border: 0; }}
+QTreeWidget {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 12px; outline: 0; }}
+QTreeWidget::item {{ padding: 6px 8px; border-radius: 8px; }}
+QTreeWidget::item:hover {{ background: rgba(255,255,255,.03); }}
+QTreeWidget::item:selected {{ background: rgba(72,214,189,.13); color: {TEXT}; }}
+QTreeWidget::branch {{ background: transparent; }}
+QWidget#topbar {{ background: {BG}; }}
+QFrame#statusbar {{ background: {SIDE}; border-top: 1px solid {LINE_SOFT}; }}
+QToolButton#tool {{ background: transparent; border: 1px solid transparent; border-radius: 8px; color: {MUTED}; font-size: 14px; min-width: 30px; min-height: 26px; }}
+QToolButton#tool:hover {{ background: {PANEL_HI}; color: {TEXT}; border-color: {LINE}; }}
+QToolButton#tool:checked {{ background: rgba(72,214,189,.12); color: {teal}; border-color: {teal}; }}
+QToolButton#tool::menu-indicator {{ image: none; width: 0; }}
+QWidget#navbar {{ background: {BG}; border-bottom: 1px solid {LINE_SOFT}; }}
+QPushButton#navtab {{ background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px 12px; color: {MUTED}; }}
+QPushButton#navtab:hover {{ color: {TEXT}; }}
+QPushButton#navtab:checked {{ color: {TEXT}; border-bottom: 2px solid {teal}; }}
 
 QScrollArea {{ background: transparent; border: 0; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}

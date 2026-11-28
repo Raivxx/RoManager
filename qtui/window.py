@@ -4,21 +4,16 @@ import time
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
-                               QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+                               QMainWindow, QMenu, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from ram import __version__
 
 from . import common
-from .common import button, caption, confirm, fade_in, wait_job
+from .common import button, confirm, fade_in, wait_job
 from .tutorial import Tour
-from .theme import build_style
+from .theme import LEGEND, build_style
 
-NAV = [
-    ("accounts", "Konten"), ("games", "Spiele"), ("servers", "Server"), ("history", "Verlauf"),
-    None,  # Trennlinie / Überschrift „TOOLS“
-    ("afk", "AFK-Modus"), ("graphics", "Grafik"), ("tools", "Werkzeuge"),
-]
 TITLES = {"accounts": "Konten", "games": "Spiele", "servers": "Server", "history": "Verlauf",
           "afk": "AFK-Modus", "graphics": "Grafik", "tools": "Werkzeuge", "settings": "Einstellungen"}
 VIEWS = ["accounts", "games", "servers", "history", "afk", "graphics", "tools", "settings"]
@@ -153,93 +148,124 @@ class MainWindow(QMainWindow):
             self.goto(self.prefs.get("start_page") or "accounts")
 
     # ---------- Aufbau ----------
+    def _tool(self, text, tip, checkable=False):
+        b = QToolButton()
+        b.setObjectName("tool")
+        b.setText(text)
+        b.setToolTip(tip)
+        b.setCheckable(checkable)
+        return b
+
     def _build_shell(self):
-        row = QHBoxLayout(self.shell)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(0)
+        col = QVBoxLayout(self.shell)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
 
-        side = QWidget()
-        side.setObjectName("sidebar")
-        side.setFixedWidth(220)
-        col = QVBoxLayout(side)
-        col.setContentsMargins(14, 22, 14, 14)
-        col.setSpacing(4)
-        brand = QLabel("ACCOUNT MANAGER")
-        brand.setObjectName("brand")
-        sub = QLabel("ROBLOX")
-        sub.setObjectName("brandSub")
-        col.addWidget(brand)
-        col.addWidget(sub)
-        col.addSpacing(18)
-        col.addWidget(caption("VERWALTUNG"))
-        self.nav_group = QButtonGroup(self)
-        self.nav_group.setExclusive(True)
-        self.nav_buttons = {}
-        for item in NAV:
-            if item is None:
-                col.addSpacing(16)
-                col.addWidget(caption("TOOLS"))
-                continue
-            name, label = item
-            b = QPushButton(label)
-            b.setObjectName("nav")
-            b.setCheckable(True)
-            b.clicked.connect(lambda _=False, n=name: self.goto(n))
-            self.nav_group.addButton(b)
-            self.nav_buttons[name] = b
-            col.addWidget(b)
-        col.addStretch(1)
-        self.settings_btn = QPushButton("Einstellungen")
-        self.settings_btn.setObjectName("nav")
-        self.settings_btn.setCheckable(True)
-        self.settings_btn.clicked.connect(lambda: self.goto("settings"))
-        self.nav_group.addButton(self.settings_btn)
-        self.nav_buttons["settings"] = self.settings_btn
-        col.addWidget(self.settings_btn)
-        self.side_stat = QLabel("")
-        self.side_stat.setProperty("role", "small")
-        self.side_live = QLabel("")
-        self.side_live.setProperty("role", "small")
-        col.addWidget(self.side_stat)
-        col.addWidget(self.side_live)
-        row.addWidget(side)
-
-        main = QWidget()
-        mcol = QVBoxLayout(main)
-        mcol.setContentsMargins(0, 0, 0, 0)
-        mcol.setSpacing(0)
+        # Kopfleiste: Suche, Auswahl, Sortierung und Hinzufügen
         top = QWidget()
-        top.setFixedHeight(64)
+        top.setObjectName("topbar")
+        top.setFixedHeight(60)
         th = QHBoxLayout(top)
-        th.setContentsMargins(24, 0, 24, 0)
-        th.setSpacing(10)
-        self.crumb = QLabel("")
-        self.crumb.setProperty("role", "muted")
-        th.addWidget(self.crumb)
+        th.setContentsMargins(18, 0, 18, 0)
+        th.setSpacing(8)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Konten filtern …")
+        self.search.setFixedWidth(260)
+        self.search.textChanged.connect(lambda _t: self.accounts.refresh())
+        th.addWidget(self.search)
+        self.sel_btn = self._tool("☑", "Alle sichtbaren Konten auswählen oder die Auswahl aufheben")
+        self.sel_btn.clicked.connect(self.accounts.toggle_select_all)
+        th.addWidget(self.sel_btn)
+        self.sort_btn = self._tool(self.accounts.sort_name(), "Sortierung wechseln")
+        self.sort_btn.clicked.connect(self.accounts.cycle_sort)
+        th.addWidget(self.sort_btn)
+        self.rev_btn = self._tool("↑", "Sortierung umkehren")
+        self.rev_btn.clicked.connect(self.accounts.toggle_reverse)
+        th.addWidget(self.rev_btn)
+        self.detail_btn = self._tool("▤", "Detailpanel ein- und ausblenden", True)
+        self.detail_btn.setChecked(True)
+        self.detail_btn.toggled.connect(self.accounts.toggle_detail)
+        th.addWidget(self.detail_btn)
         th.addStretch(1)
         self.afk_badge = QLabel("")
         self.afk_badge.setProperty("role", "badge")
         self.afk_badge.hide()
         th.addWidget(self.afk_badge)
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("Schnellsuche …")
-        self.search.setFixedWidth(260)
-        self.search.textChanged.connect(lambda _t: self.accounts.refresh())
-        th.addWidget(self.search)
-        quick = button("Schnellstart", "primary")
-        quick.clicked.connect(self.quick_start)
-        self.quick_btn = quick
-        th.addWidget(quick)
+        self.add_btn = QToolButton()
+        self.add_btn.setObjectName("tool")
+        self.add_btn.setText("+ Hinzufügen ▾")
+        self.add_btn.setPopupMode(QToolButton.InstantPopup)
+        add_menu = QMenu(self.add_btn)
+        add_menu.addAction("Konto hinzufügen…", self.accounts.add_account)
+        add_menu.addAction("Alle gültigen starten", self.accounts.start_all)
+        add_menu.addAction("Aktivität aktualisieren", self.accounts.presence_refresh)
+        self.add_btn.setMenu(add_menu)
+        th.addWidget(self.add_btn)
+        self.quick_btn = button("Schnellstart", "primary")
+        self.quick_btn.clicked.connect(self.quick_start)
+        th.addWidget(self.quick_btn)
         lock = button("Sperren")
         lock.clicked.connect(self.lock_now)
         th.addWidget(lock)
-        mcol.addWidget(top)
+        col.addWidget(top)
+
+        # Seiten-Reiter
+        nav = QWidget()
+        nav.setObjectName("navbar")
+        nrow = QHBoxLayout(nav)
+        nrow.setContentsMargins(18, 0, 18, 0)
+        nrow.setSpacing(4)
+        self.nav_group = QButtonGroup(self)
+        self.nav_group.setExclusive(True)
+        self.nav_buttons = {}
+        for name in VIEWS:
+            b = QPushButton(TITLES[name])
+            b.setObjectName("navtab")
+            b.setCheckable(True)
+            b.clicked.connect(lambda _=False, n=name: self.goto(n))
+            self.nav_group.addButton(b)
+            self.nav_buttons[name] = b
+            nrow.addWidget(b)
+        nrow.addStretch(1)
+        col.addWidget(nav)
 
         self.stack = QStackedWidget()
         for name in VIEWS:
             self.stack.addWidget(self.pages[name])
-        mcol.addWidget(self.stack, 1)
-        row.addWidget(main, 1)
+        col.addWidget(self.stack, 1)
+
+        # Statusleiste mit Zählern und Legende
+        bar = QFrame()
+        bar.setObjectName("statusbar")
+        bar.setFixedHeight(34)
+        brow = QHBoxLayout(bar)
+        brow.setContentsMargins(18, 0, 18, 0)
+        brow.setSpacing(16)
+        self.st_sel = QLabel("")
+        self.st_count = QLabel("")
+        self.st_online = QLabel("")
+        self.st_game = QLabel("")
+        for lbl in (self.st_sel, self.st_count, self.st_online, self.st_game):
+            brow.addWidget(lbl)
+        brow.addStretch(1)
+        brow.addWidget(caption_label("Legende"))
+        for name, color in LEGEND:
+            lbl = QLabel(f'<span style="color:{color}">●</span> {name}')
+            brow.addWidget(lbl)
+        col.addWidget(bar)
+
+    def update_status(self):
+        """Zähler in der Statusleiste: Auswahl, Anzahl und Aktivität der sichtbaren Konten."""
+        if not hasattr(self, "st_sel"):
+            return
+        rows = self.accounts.rows
+        sel = len(self.accounts.selected_uids())
+        online = sum(1 for a in rows if a.get("live") in ("online", "ingame"))
+        game = sum(1 for a in rows if a.get("live") == "ingame")
+        self.st_sel.setText(f"● {sel} ausgewählt" if sel else "Keine Auswahl")
+        self.st_count.setText(f"{len(rows)} Konto" if len(rows) == 1 else f"{len(rows)} Konten")
+        self.st_online.setText(f"● {online} online")
+        self.st_game.setText(f"● {game} im Spiel")
 
     def focus_search(self):
         self.goto("accounts")
@@ -252,7 +278,6 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(self.pages[name])
         if name in self.nav_buttons:
             self.nav_buttons[name].setChecked(True)
-        self.crumb.setText(f"Workspace  ›  {TITLES.get(name, name)}")
         self.pages[name].show_page()
         fade_in(self.pages[name])
         if self.tour is not None:
@@ -273,10 +298,6 @@ class MainWindow(QMainWindow):
         self.prefs = st.get("prefs", {})
         self.stats = st.get("stats", {})
         self.profiles = st.get("profiles", [])
-        self.side_stat.setText(f"{self.stats.get('total', 0)} Konten, {self.stats.get('ok', 0)} gültig, "
-                               f"{self.stats.get('expired', 0)} abgelaufen")
-        self.side_live.setText(f"● {self.stats.get('ingame', 0)} im Spiel")
-        self.nav_buttons["accounts"].setText(f"Konten   {self.stats.get('total', 0)}")
         return st
 
     def poll_afk(self):
@@ -471,7 +492,7 @@ class MainWindow(QMainWindow):
         lbl.style().polish(lbl)
         lbl.setText(text)
         lbl.adjustSize()
-        lbl.move(max(12, (self.width() - lbl.width()) // 2), 74)
+        lbl.move(max(12, (self.width() - lbl.width()) // 2), 108)
         lbl.show()
         lbl.raise_()
         self.toast_timer.start(ms or (6000 if kind in ("warn", "error") else 3200))
@@ -481,7 +502,7 @@ class MainWindow(QMainWindow):
         if self.tour is not None:
             self.tour.sync()
         if self.toast_label.isVisible():
-            self.toast_label.move(max(12, (self.width() - self.toast_label.width()) // 2), 74)
+            self.toast_label.move(max(12, (self.width() - self.toast_label.width()) // 2), 108)
 
     # ---------- Starten ----------
     def start_accounts(self, uids, place=None, job="", data="", name=""):
@@ -501,6 +522,10 @@ class MainWindow(QMainWindow):
             return None
         st = wait_job(self, self.bridge, res["job"], "Accounts starten", "Privater Server")
         self.finish_launch(st)
+        started = set((st.get("result") or {}).get("started") or [])
+        for a in self.bridge.store.accounts:
+            if a.get("username") in started:
+                self.accounts.started.add(a["user_id"])
         self.refresh()
         return st
 
@@ -530,6 +555,12 @@ class MainWindow(QMainWindow):
 def apply_style(app, accent="Türkis"):
     app.setStyle("Fusion")
     app.setStyleSheet(build_style(accent))
+
+
+def caption_label(text):
+    lbl = QLabel(text)
+    lbl.setProperty("role", "muted")
+    return lbl
 
 
 def _place_id(text):
