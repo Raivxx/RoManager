@@ -27,7 +27,7 @@ def ask_setup(root) -> str | None:
         box = tk.Frame(body, bg=P["card"], padx=16, pady=12,
                        highlightthickness=1, highlightbackground=P["line"])
         box.pack(fill="x", pady=5)
-        tk.Radiobutton(box, text=title, variable=mode, value=value, command=sync,
+        tk.Radiobutton(box, text=title, variable=mode, value=value, command=lambda: sync(),
                        bg=P["card"], fg=P["text"], selectcolor=P["card2"],
                        activebackground=P["card"], activeforeground=P["text"],
                        font=FONT_B, anchor="w").pack(anchor="w")
