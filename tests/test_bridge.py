@@ -39,6 +39,27 @@ class BridgeTest(unittest.TestCase):
         finally:
             api.presence = orig
 
+    def test_unlock_rewrites_file_when_password_lock_is_off(self):
+        d = tempfile.mkdtemp()
+        paths = dict(data_file=os.path.join(d, "a.dat"), settings_file=os.path.join(d, "s.json"),
+                     library_file=os.path.join(d, "l.json"))
+        st = Store(**paths)
+        st.accounts = [dict(ACCS[0])]
+        st.password = "geheim123"
+        st.settings["use_password"] = True
+        st.save()
+        st.save_settings()
+        st2 = Store(**paths)
+        st2.settings["use_password"] = False      # Sperre ausgeschaltet, Datei aber noch verschlüsselt
+        st2.save_settings()
+        self.assertTrue(st2.needs_password())
+        b = Bridge(st2, locked=True)
+        self.assertTrue(b.unlock("geheim123")["ok"])
+        self.assertFalse(Store(**paths).needs_password())
+        st3 = Store(**paths)
+        st3.load()
+        self.assertEqual(len(st3.accounts), 1)
+
     def test_account_place_saved_and_validated(self):
         self.assertEqual(self.b.set_account_place([1], " 7711635737 "), {"ok": True})
         acc = self.b.store.find(1)

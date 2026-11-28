@@ -189,6 +189,9 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
             self.store.load(password)
         except StorageError as ex:
             return {"ok": False, "error": str(ex)}
+        if not self.store.settings.get("use_password"):
+            # Die Sperre ist aus, die Datei liegt aber noch verschlüsselt: einmal neu schreiben, dann fragt nichts mehr
+            self.store.save()
         self.locked = False
         return {"ok": True}
 
