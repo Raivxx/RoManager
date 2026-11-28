@@ -24,7 +24,7 @@ ALLOWED_HOSTS = {
     "release-assets.githubusercontent.com", "github-releases.githubusercontent.com",
 }
 UA = "RobloxAccountManager-Updater"
-DETACHED = 0x00000008 | 0x08000000  # DETACHED_PROCESS | CREATE_NO_WINDOW
+CREATE_NO_WINDOW = 0x08000000  # kein Konsolenfenster, auch nicht fuer Kind-Programme
 
 
 class UpdateError(Exception):
@@ -137,29 +137,33 @@ def download(rel, progress=lambda done, total: None) -> str:
     return dest
 
 
-def batch_script(target: str, new_exe: str, pid: int) -> str:
-    """Hilfsskript: wartet, bis das Programm beendet ist, ersetzt die EXE (mit .bak), startet neu, loescht sich selbst."""
+def batch_script(target: str, new_exe: str) -> str:
+    """Hilfsskript ganz ohne Pipes und ohne Zusatzfenster: sichert die alte EXE, versucht das Ersetzen,
+    bis sie nicht mehr gesperrt ist (max. ca. 3 Minuten), startet das Programm neu und loescht sich selbst."""
     return ("@echo off\r\n"
             "chcp 65001 >nul\r\n"
             f'set "TARGET={target}"\r\n'
             f'set "NEW={new_exe}"\r\n'
-            f'set "PID={pid}"\r\n'
-            ":wait\r\n"
-            'tasklist /FI "PID eq %PID%" 2>nul | find "%PID%" >nul\r\n'
-            "if not errorlevel 1 (ping -n 2 127.0.0.1 >nul & goto wait)\r\n"
-            'copy /Y "%TARGET%" "%TARGET%.bak" >nul\r\n'
-            'move /Y "%NEW%" "%TARGET%" >nul\r\n'
-            "if errorlevel 1 (\r\n"
-            '  copy /Y "%TARGET%.bak" "%TARGET%" >nul\r\n'
-            "  goto end\r\n"
-            ")\r\n"
+            "set /a TRIES=0\r\n"
+            'copy /Y "%TARGET%" "%TARGET%.bak" >nul 2>nul\r\n'
+            ":retry\r\n"
+            "set /a TRIES+=1\r\n"
+            'move /Y "%NEW%" "%TARGET%" >nul 2>nul\r\n'
+            "if not errorlevel 1 goto started\r\n"
+            "if %TRIES% GEQ 90 goto failed\r\n"
+            "ping -n 2 127.0.0.1 >nul\r\n"
+            "goto retry\r\n"
+            ":started\r\n"
             'start "" "%TARGET%"\r\n'
+            "goto end\r\n"
+            ":failed\r\n"
+            'del /Q "%NEW%" >nul 2>nul\r\n'
             ":end\r\n"
-            'del "%~f0" >nul 2>&1\r\n')
+            'del /Q "%~f0" >nul 2>nul\r\n')
 
 
 def install(new_exe: str):
-    """Startet das Hilfsskript. Das aufrufende Programm muss sich danach sofort beenden."""
+    """Startet das Hilfsskript unsichtbar. Das aufrufende Programm muss sich danach sofort beenden."""
     if not supported():
         raise UpdateError("Automatisches Update geht nur mit der fertigen EXE unter Windows")
     if not os.path.exists(new_exe):
@@ -167,8 +171,9 @@ def install(new_exe: str):
     target = os.path.abspath(sys.executable)
     script = os.path.join(UPDATE_DIR, "apply_update.bat")
     with open(script, "w", encoding="utf-8", newline="") as f:
-        f.write(batch_script(target, os.path.abspath(new_exe), os.getpid()))
-    subprocess.Popen(["cmd", "/c", script], creationflags=DETACHED, close_fds=True)
+        f.write(batch_script(target, os.path.abspath(new_exe)))
+    subprocess.Popen(["cmd", "/c", script], creationflags=CREATE_NO_WINDOW, close_fds=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def cleanup():

@@ -52,12 +52,21 @@ class Hosts(unittest.TestCase):
 
 class Script(unittest.TestCase):
     def test_batch_contents(self):
-        s = updater.batch_script(r"C:\Apps\RAM Manager\RobloxAccountManager.exe", r"C:\x\new.exe", 4242)
-        self.assertIn('set "PID=4242"', s)
+        s = updater.batch_script(r"C:\Apps\RAM Manager\RobloxAccountManager.exe", r"C:\x\new.exe")
         self.assertIn("move /Y", s)
         self.assertIn('start "" "%TARGET%"', s)
-        self.assertNotIn("{", s)
+        self.assertIn("GEQ 90", s)
         self.assertIn("RAM Manager", s)
+
+    def test_batch_has_no_pipes_or_extra_windows(self):
+        s = updater.batch_script(r"C:\a\b.exe", r"C:\a\new.exe").lower()
+        self.assertNotIn("tasklist", s)
+        self.assertNotIn("find", s)
+        self.assertNotIn("|", s)
+        self.assertNotIn("start \"\" cmd", s)
+
+    def test_no_detached_flag(self):
+        self.assertEqual(updater.CREATE_NO_WINDOW, 0x08000000)
 
 
 class Check(unittest.TestCase):

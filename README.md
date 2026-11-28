@@ -21,6 +21,11 @@ ExoPanda verschluesselt seine `.cookie`-Dateien mit DPAPI **und einer eigenen Zu
 ## Fehlersuche bei der EXE
 Geht die EXE sofort wieder zu bzw. bleibt ein schwarzes Fenster offen: `build-debug.bat` ausfuehren -> `dist\RobloxAccountManager-debug.exe` starten -> die rote Fehlermeldung steht im Fenster und zusaetzlich in `%APPDATA%\RobloxAccountManager\crash.txt`.
 
+## Neu in 2.5.1
+
+- Fehler behoben: Beim Installieren eines Updates erschien ein schwarzes Konsolenfenster (`find "…"`), und das Update blieb hängen. Der Installer läuft jetzt ohne Zusatzfenster und ersetzt die EXE, sobald sie nicht mehr gesperrt ist.
+- **Wichtig:** Ein Update von 2.5.0 auf 2.5.1 kann der fehlerhafte Installer von 2.5.0 nicht sauber ausführen. Lade einmalig die 2.5.1-EXE von der Release-Seite herunter und ersetze damit die alte Datei. Danach laufen Updates normal.
+
 ## Neu in 2.5: Design und Sicherheit
 
 - Accounts als Liste (wie im Original): Mehrfachauswahl mit Strg und Umschalt, Doppelklick startet, Rechtsklick öffnet das Menü.
