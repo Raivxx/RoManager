@@ -30,10 +30,9 @@ class AccountsPage(Page):
         self.avatars_big = {}
         self._ctx = None
         self._build_header()
-        self._build_stats()
         self._build_toolbar()
         body = ttk.Frame(self)
-        body.pack(fill="both", expand=True, padx=28, pady=(0, 18))
+        body.pack(fill="both", expand=True, padx=18, pady=(0, 14))
         self._build_list(body)
         side = ttk.Frame(body, width=340)
         side.pack(side="left", fill="y", padx=(18, 0))
@@ -59,18 +58,13 @@ class AccountsPage(Page):
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_details())
         self.tree.bind("<Double-1>", self._on_dbl)
         self.tree.bind("<Button-3>", self._on_rclick)
-        self.empty = ttk.Label(box, text="Noch keine Accounts.\nImportiere deine Cookies oder logge dich per Browser ein.",
+        self.empty = ttk.Label(box, text="Noch keine Konten\nKlicke auf Hinzufügen oder ziehe ein Cookie hier hinein.",
                                style="BgMuted.TLabel", justify="center")
 
     # ---------------- Aufbau ----------------
     def _build_header(self):
         top = ttk.Frame(self)
-        top.pack(fill="x", padx=28, pady=(22, 12))
-        left = ttk.Frame(top)
-        left.pack(side="left")
-        ttk.Label(left, text="Accounts", style="Title.TLabel").pack(anchor="w")
-        self.count = tk.StringVar()
-        ttk.Label(left, textvariable=self.count, style="BgMuted.TLabel").pack(anchor="w", pady=(2, 0))
+        top.pack(fill="x", padx=18, pady=(14, 10))
         right = ttk.Frame(top)
         right.pack(side="right")
         RButton(right, "Alle starten", lambda: self.app.start_all(), "ghost").pack(side="left", padx=(0, 8))
@@ -91,21 +85,9 @@ class AccountsPage(Page):
         finally:
             m.grab_release()
 
-    def _build_stats(self):
-        row = ttk.Frame(self)
-        row.pack(fill="x", padx=28, pady=(0, 14))
-        self.stat_vars = {}
-        for key, label in (("total", "Gesamt"), ("ok", "Gültig"), ("expired", "Abgelaufen"), ("robux", "Robux gesamt")):
-            t = ttk.Frame(row, style="Card.TFrame", padding=(18, 12))
-            t.pack(side="left", fill="x", expand=True, padx=(0, 12))
-            ttk.Label(t, text=label, style="Muted.TLabel").pack(anchor="w")
-            v = tk.StringVar(value="–")
-            self.stat_vars[key] = v
-            ttk.Label(t, textvariable=v, style="Card.TLabel", font=FONT_BIG).pack(anchor="w")
-
     def _build_toolbar(self):
         bar = ttk.Frame(self)
-        bar.pack(fill="x", padx=28, pady=(0, 14))
+        bar.pack(fill="x", padx=18, pady=(0, 12))
         self.search = tk.StringVar()
         self.search.trace_add("write", lambda *_: self.refresh_list())
         self.search_entry = ttk.Entry(bar, textvariable=self.search, width=26)
@@ -133,7 +115,7 @@ class AccountsPage(Page):
         inner.pack(fill="x")
         self.av = Avatar(inner, "?", 88)
         self.av.pack()
-        self.d_name = tk.Label(inner, bg=P["card"], fg=P["text"], font=FONT_H2, text="Kein Account gewählt")
+        self.d_name = tk.Label(inner, bg=P["card"], fg=P["text"], font=FONT_H2, text="Wähle ein Konto")
         self.d_name.pack(pady=(12, 0))
         self.d_sub = tk.Label(inner, bg=P["card"], fg=P["muted"], font=FONT_S, text="")
         self.d_sub.pack()
@@ -232,12 +214,6 @@ class AccountsPage(Page):
             self.empty.place_forget()
         else:
             self.empty.place(in_=self.tree, relx=0.5, rely=0.4, anchor="center")
-        s = logic.account_stats(accs)
-        self.count.set(f"{s['total']} Account{'s' if s['total'] != 1 else ''}  •  {s['ok']} gültig  •  {s['expired']} abgelaufen")
-        self.stat_vars["total"].set(str(s["total"]))
-        self.stat_vars["ok"].set(str(s["ok"]))
-        self.stat_vars["expired"].set(str(s["expired"]))
-        self.stat_vars["robux"].set("R$ " + logic.fmt_num(s["robux"]))
         self.show_details()
         if hasattr(self.app, "show_side_stats"):
             self.app.show_side_stats()
@@ -246,9 +222,9 @@ class AccountsPage(Page):
         sel = self.selected()
         if not sel:
             self.av.set("?")
-            self.d_name.configure(text="Kein Account gewählt")
+            self.d_name.configure(text="Wähle ein Konto")
             self.d_sub.configure(text="")
-            self.d_stats.configure(text="Wähle einen Account in der Liste.\nStrg oder Umschalt = mehrere auswählen.")
+            self.d_stats.configure(text="Wähle ein Konto in der Liste.\nStrg oder Umschalt wählt mehrere aus.")
             return
         if len(sel) > 1:
             self.av.set("+")

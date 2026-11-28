@@ -19,8 +19,8 @@ def ask_setup(root) -> str | None:
     mode = tk.StringVar(value="dpapi")
     body = tk.Frame(win, bg=P["bg"], padx=28, pady=24)
     body.pack(fill="both", expand=True)
-    tk.Label(body, text="Willkommen!", bg=P["bg"], fg=P["text"], font=FONT_BIG).pack(anchor="w")
-    tk.Label(body, text="Wie sollen deine Accounts geschützt werden?",
+    tk.Label(body, text="Verschlüsselung einrichten", bg=P["bg"], fg=P["text"], font=FONT_BIG).pack(anchor="w")
+    tk.Label(body, text="So werden deine Accounts auf diesem Gerät geschützt.",
              bg=P["bg"], fg=P["muted"], font=FONT_S).pack(anchor="w", pady=(2, 14))
 
     def option(value, title, desc):
@@ -34,12 +34,11 @@ def ask_setup(root) -> str | None:
         tk.Label(box, text=desc, bg=P["card"], fg=P["muted"], font=FONT_S,
                  justify="left", wraplength=460).pack(anchor="w", padx=(24, 0))
 
-    option("dpapi", "Standard (empfohlen)",
-           "Die Daten werden mit deinem Windows-Konto verschluesselt. Ohne Passwort, "
-           "aber nur auf diesem PC und mit diesem Benutzer lesbar.")
-    option("password", "Eigenes Passwort",
-           "Zusaetzlich mit AES und einem eigenen Passwort geschuetzt. Beim Start wird es abgefragt. "
-           "Wichtig: Wer das Passwort vergisst, kommt nicht mehr an die Daten.")
+    option("password", "Passwortsperre (empfohlen)",
+           "Verschlüsselt mit AES. Beim Start wird das Passwort abgefragt. "
+           "Wer das Passwort vergisst, kommt nicht mehr an die Daten.")
+    option("dpapi", "Standard-Verschlüsselung",
+           "Schutz über dein Windows-Konto. Kein Passwort nötig, nur auf diesem PC lesbar.")
 
     pw_box = tk.Frame(body, bg=P["bg"])
     tk.Label(pw_box, text="Passwort (mind. 8 Zeichen)", bg=P["bg"], fg=P["text"],
@@ -75,7 +74,9 @@ def ask_setup(root) -> str | None:
             result["pw"] = a
         win.destroy()
 
-    RButton(footer, "Einrichten", finish, "primary", bg=P["bg"]).pack(fill="x")
+    tk.Label(footer, text="Kann später in den Einstellungen geändert werden.",
+             bg=P["bg"], fg=P["muted"], font=FONT_S).pack(anchor="w", pady=(0, 10))
+    RButton(footer, "Weiter", finish, "primary", bg=P["bg"]).pack(fill="x")
     sync()
     win.transient(root)
     win.update_idletasks()

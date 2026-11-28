@@ -4,7 +4,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 THEMES = {
-    "Dunkel": dict(bg="#13151a", side="#181b22", card="#1d2129", card2="#262b35", line="#2b303b", text="#eceef3", muted="#8a91a3"),
+    "Dunkel": dict(bg="#0d0e12", side="#101216", card="#15171d", card2="#1d2028", line="#23262f", text="#eceef3", muted="#7f8696"),
     "Mitternacht": dict(bg="#080a14", side="#0c0f1e", card="#121631", card2="#1b2145", line="#283064", text="#e6e9ff", muted="#8389b9"),
     "Wald": dict(bg="#0a100d", side="#0e1612", card="#14201a", card2="#1d2d24", line="#294236", text="#e3efe8", muted="#86a393"),
     "Rose": dict(bg="#120d14", side="#160f1b", card="#1f1625", card2="#2b2034", line="#3d2e48", text="#f3e9f7", muted="#a690b5"),
