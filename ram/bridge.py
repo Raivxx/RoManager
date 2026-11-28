@@ -20,7 +20,7 @@ from .storage import DEFAULT_SETTINGS, Store, StorageError, password_problem
 SORTS = {"Name": "username", "Gruppe": "group", "Robux": "robux", "Zuletzt benutzt": "last",
          "Favoriten zuerst": "fav", "Status": "st", "Aktivität": "act"}
 PUBLIC = ("user_id", "username", "display_name", "group", "status", "robux", "favorite", "last_used", "checked",
-          "notes", "gfx_preset", "fps", "alias")
+          "notes", "gfx_preset", "fps", "alias", "place_id")
 CHECK_TICK = 30  # Sekunden zwischen den Prüfungen des Hintergrund-Zählers
 
 
@@ -371,6 +371,16 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         self.store.save()
         return {"ok": True}
 
+    def set_account_place(self, uids, place):
+        """Eigenes Startspiel pro Konto. Es gilt, wenn beim Start kein Spiel angegeben ist."""
+        place = (place or "").strip()
+        if place and not place.isdigit():
+            return {"ok": False, "error": "Die Spiel-ID besteht nur aus Zahlen"}
+        for a in self._find(uids):
+            a["place_id"] = place
+        self.store.save()
+        return {"ok": True}
+
     def set_alias(self, uids, alias):
         for a in self._find(uids):
             a["alias"] = (alias or "").strip()
@@ -455,8 +465,8 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         if not accs:
             return {"ok": False, "error": "Bitte zuerst einen gültigen Account auswählen"}
         place, job, data = str(place or "").strip(), str(job or "").strip(), str(data or "").strip()
-        if not place and not job:
-            return {"ok": False, "error": "Place-ID oder Private-Server-Link angeben"}
+        if not place and not job and not any(a.get("place_id") for a in accs):
+            return {"ok": False, "error": "Place-ID oder Private-Server-Link angeben (oder ein eigenes Startspiel pro Konto setzen)"}
         s = self.store.settings
         if len(accs) > 1 and not s.get("multi_roblox"):
             return {"ok": False, "error": "Für mehrere Accounts Multi Roblox in den Einstellungen aktivieren"}
@@ -484,7 +494,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
             except OSError as ex:
                 browser.log(f"Einstellungen: {ex!r}")
             try:
-                roblox.launch(a["cookie"], place, job, jb.ask, data)
+                roblox.launch(a["cookie"], place or a.get("place_id", ""), job, jb.ask, data)
             except roblox.RobloxError as ex:
                 error = str(ex)
                 break

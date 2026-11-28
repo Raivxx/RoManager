@@ -24,6 +24,20 @@ class BridgeTest(unittest.TestCase):
     def setUp(self):
         self.b = Bridge(make_store([dict(a) for a in ACCS]))
 
+    def test_account_place_saved_and_validated(self):
+        self.assertEqual(self.b.set_account_place([1], " 7711635737 "), {"ok": True})
+        acc = self.b.store.find(1)
+        self.assertEqual(acc["place_id"], "7711635737")
+        self.assertIn("place_id", self.b.state()["accounts"][0])
+        res = self.b.set_account_place([1], "https://roblox.com/games/abc")
+        self.assertFalse(res["ok"])
+        self.assertEqual(self.b.store.find(1)["place_id"], "7711635737")
+
+    def test_launch_without_place_needs_account_place(self):
+        res = self.b.launch([1, 3], "", "", "", False, "")
+        self.assertFalse(res["ok"])
+        self.assertIn("Startspiel", res["error"])
+
     def test_state_never_contains_cookies(self):
         text = json.dumps(self.b.state())
         self.assertNotIn("SECRET", text)

@@ -519,7 +519,8 @@ class AccountsPage(QWidget):
             label, color = LIVE.get(a.get("live"), LIVE["offline"])
             self.id_status.setText(f"● {label}")
             self.id_status.setStyleSheet(f"color: {color}; font-weight: 600;")
-            self.id_meta.setText(f"ID: {a.get('user_id')}")
+            own = a.get("place_id")
+            self.id_meta.setText(f"ID: {a.get('user_id')}" + (f" · Startspiel {own}" if own else ""))
             self.id_money.setText(f"R$ {num(a.get('robux'))}")
             expired = a.get("status") == "expired"
             self.id_valid.setText("Abgelaufen" if expired else "Gültig")
@@ -581,7 +582,8 @@ class AccountsPage(QWidget):
         entries = [
             ("Starten", self.start_selected), ("Favorit umschalten", lambda: self.toggle_fav(uids)),
             ("Prüfen", lambda: self.check(uids)), ("Profil öffnen", lambda: self.bridge.open_profile(one)),
-            ("Zum gleichen Server", lambda: self.join_same_server(one)), None,
+            ("Zum gleichen Server", lambda: self.join_same_server(one)),
+            ("Eigenes Startspiel…", self.edit_place), None,
             ("Cookie kopieren", lambda: self.copy_cookie(one)), ("Gruppe…", self.edit_group),
             ("Notiz bearbeiten…", self.edit_note), ("Grafik-Preset…", self.edit_preset),
             ("FPS-Limit…", self.edit_fps), None, ("Entfernen", lambda: self.remove(uids)),
@@ -732,6 +734,20 @@ class AccountsPage(QWidget):
             return
         self.bridge.set_group(self.selected_uids(), vals["group"])
         self.win.toast("Gruppe gespeichert")
+        self.win.refresh()
+
+    def edit_place(self):
+        from .common import ask_form
+        vals = ask_form(self, "Eigenes Startspiel", "Spiel-ID für diese Accounts. Gilt, wenn beim Start kein Spiel "
+                        "angegeben ist. Leer lassen, um es zu entfernen.",
+                        [{"name": "place", "label": "Spiel-ID", "value": self._first_selected().get("place_id") or "",
+                          "placeholder": "z. B. 7711635737"}])
+        if vals is None:
+            return
+        res = self.bridge.set_account_place(self.selected_uids(), vals["place"])
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Speichern nicht möglich"), "error")
+        self.win.toast("Eigenes Startspiel gespeichert")
         self.win.refresh()
 
     def edit_note(self):
