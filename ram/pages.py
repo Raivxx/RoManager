@@ -57,10 +57,10 @@ class GamesPage(Page):
         ttk.Entry(r, textvariable=self.place, width=30).pack(side="left", padx=(0, 8))
         RButton(r, "＋ Spiel hinzufügen", self.add, "primary").pack(side="left")
         bar = self.toolbar()
-        RButton(bar, "▶ Beitreten", self.join, "primary").pack(side="left")
-        RButton(bar, "🌐 Server ansehen", self.servers, "ghost").pack(side="left", padx=8)
+        RButton(bar, "Beitreten", self.join, "primary").pack(side="left")
+        RButton(bar, "Server ansehen", self.servers, "ghost").pack(side="left", padx=8)
         RButton(bar, "Als Standard", self.use, "ghost").pack(side="left")
-        RButton(bar, "↻ Aktualisieren", self.refresh_all, "ghost").pack(side="left", padx=8)
+        RButton(bar, "Aktualisieren", self.refresh_all, "ghost").pack(side="left", padx=8)
         RButton(bar, "Entfernen", self.remove, "danger").pack(side="right")
         self.cardgrid = CardGrid(self, card_w=app.store.settings.get("card_w", 250), card_h=128,
                                  on_open=lambda k: self.join(),
@@ -159,7 +159,7 @@ class ServersPage(Page):
         RButton(bar, "Laden", self.load, "primary").pack(side="left")
         RButton(bar, "Mehr laden", self.more, "ghost").pack(side="left", padx=8)
         RButton(bar, "Kleinster Server", self.smallest, "ghost").pack(side="left")
-        RButton(bar, "▶ Beitreten", self.join, "primary").pack(side="right")
+        RButton(bar, "Beitreten", self.join, "primary").pack(side="right")
         self.cursor = None
         self.server_rows = []
         self.info = tk.StringVar(value="Die in „Accounts“ ausgewählten Accounts starten den Server.")
@@ -230,7 +230,7 @@ class HistoryPage(Page):
         super().__init__(app, parent)
         r = self.header()
         RButton(r, "Leeren", self.clear, "danger").pack(side="right")
-        RButton(r, "▶ Erneut starten", self.again, "primary").pack(side="right", padx=8)
+        RButton(r, "Erneut starten", self.again, "primary").pack(side="right", padx=8)
         self.cardgrid = CardGrid(self, card_w=app.store.settings.get("card_w", 250), card_h=128, on_open=lambda k: self.again(),
                                  empty="Noch keine Starts im Verlauf.")
         self.cardgrid.pack(fill="both", expand=True, padx=28, pady=(0, 18))
@@ -274,21 +274,21 @@ class ToolsPage(Page):
         for c in range(3):
             grid.columnconfigure(c, weight=1, uniform="tiles")
         tiles = [
-            ("🔐", "Backup erstellen", "Accounts, Spiele und Profile verschlüsselt sichern (.ramb).", self.export_backup, "primary"),
-            ("📥", "Backup wiederherstellen", "Eine .ramb-Datei einspielen. Dafür brauchst du das Passwort.", self.import_backup, "ghost"),
-            ("🍪", "Cookies importieren", "Ordner oder Dateien mit Cookies einlesen.",
+            ("", "Backup erstellen", "Accounts, Spiele und Profile verschlüsselt sichern (.ramb).", self.export_backup, "primary"),
+            ("", "Backup wiederherstellen", "Eine .ramb-Datei einspielen. Dafür brauchst du das Passwort.", self.import_backup, "ghost"),
+            ("", "Cookies importieren", "Ordner oder Dateien mit Cookies einlesen.",
              lambda: (self.app.show_page("accounts"), self.app.accounts.open_import()), "ghost"),
-            ("📊", "Accounts als CSV", "Liste ohne Cookies, zum Ansehen in Excel.", self.export_csv, "ghost"),
-            ("💾", "Einstellungen exportieren", "Alle Einstellungen als JSON – ohne Accounts und Cookies.", self.export_settings, "ghost"),
-            ("📂", "Einstellungen importieren", "Eine zuvor exportierte Einstellungsdatei laden.", self.import_settings, "ghost"),
-            ("⏹", "Roblox schließen", "Alle laufenden Roblox-Clients beenden.", self.kill, "danger"),
-            ("🪟", "Fenster anordnen", "Alle Roblox-Fenster als Raster auf dem Bildschirm verteilen.", self.tile, "ghost"),
-            ("🧹", "Roblox-Logs löschen", "Entfernt die Log-Dateien des Roblox-Clients.", self.clear_logs, "ghost"),
-            ("📁", "Datenordner öffnen", "Dort liegen Accounts, Einstellungen und Backups.", lambda: self._open(APPDIR), "ghost"),
-            ("🗂", "Backups öffnen", "Die automatischen stündlichen Sicherungen.", lambda: self._open(BACKUP_DIR), "ghost"),
-            ("🕘", "Verlauf leeren", "Löscht die Liste der letzten Starts.", self.clear_history, "ghost"),
-            ("📝", "Protokoll öffnen", "Die Log-Datei des Managers.", lambda: self._open(browser.LOG_FILE), "ghost"),
-            ("⬆", "Auf Updates prüfen", "Sucht im GitHub-Repo nach einer neueren Version und installiert sie nach Rückfrage.",
+            ("", "Accounts als CSV", "Liste ohne Cookies, zum Ansehen in Excel.", self.export_csv, "ghost"),
+            ("", "Einstellungen exportieren", "Alle Einstellungen als JSON – ohne Accounts und Cookies.", self.export_settings, "ghost"),
+            ("", "Einstellungen importieren", "Eine zuvor exportierte Einstellungsdatei laden.", self.import_settings, "ghost"),
+            ("", "Roblox schließen", "Alle laufenden Roblox-Clients beenden.", self.kill, "danger"),
+            ("", "Fenster anordnen", "Alle Roblox-Fenster als Raster auf dem Bildschirm verteilen.", self.tile, "ghost"),
+            ("", "Roblox-Logs löschen", "Entfernt die Log-Dateien des Roblox-Clients.", self.clear_logs, "ghost"),
+            ("", "Datenordner öffnen", "Dort liegen Accounts, Einstellungen und Backups.", lambda: self._open(APPDIR), "ghost"),
+            ("", "Backups öffnen", "Die automatischen stündlichen Sicherungen.", lambda: self._open(BACKUP_DIR), "ghost"),
+            ("", "Verlauf leeren", "Löscht die Liste der letzten Starts.", self.clear_history, "ghost"),
+            ("", "Protokoll öffnen", "Die Log-Datei des Managers.", lambda: self._open(browser.LOG_FILE), "ghost"),
+            ("", "Auf Updates prüfen", "Sucht im GitHub-Repo nach einer neueren Version und installiert sie nach Rückfrage.",
              lambda: self.app.check_update(manual=True), "primary"),
         ]
         for i, (icon, title, desc, cmd, kind) in enumerate(tiles):
@@ -297,7 +297,8 @@ class ToolsPage(Page):
 
     def _tile(self, parent, icon, title, desc, cmd, kind):
         t = tk.Frame(parent, bg=P["card"], highlightthickness=1, highlightbackground=P["line"], padx=20, pady=18)
-        tk.Label(t, text=icon, bg=P["card"], fg=P["accent"], font=FONT_BIG).pack(anchor="w")
+        if icon:
+            tk.Label(t, text=icon, bg=P["card"], fg=P["accent"], font=FONT_BIG).pack(anchor="w")
         tk.Label(t, text=title, bg=P["card"], fg=P["text"], font=FONT_B, anchor="w").pack(anchor="w", pady=(8, 0))
         tk.Label(t, text=desc, bg=P["card"], fg=P["muted"], font=FONT_S, anchor="w", justify="left", wraplength=280).pack(anchor="w", pady=(4, 12))
         RButton(t, "Öffnen", cmd, kind, bg=P["card"]).pack(anchor="w")

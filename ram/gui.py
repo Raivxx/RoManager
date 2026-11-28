@@ -13,10 +13,10 @@ from .storage import Store, StorageError
 from .theme import FONT, FONT_B, FONT_BIG, FONT_S, FONT_T, OK, P, RButton, Toast, apply_ttk, init_fonts, set_theme
 from .widgets import card
 
-NAV = (("accounts", "👥", "Accounts", AccountsPage), ("games", "🎮", "Spiele", GamesPage),
-       ("servers", "🌐", "Server", ServersPage), ("afk", "💤", "AFK-Modus", AfkPage), ("graphics", "🎨", "Grafik", GraphicsPage),
-       ("history", "🕘", "Verlauf", HistoryPage), ("tools", "🧰", "Werkzeuge", ToolsPage),
-       ("settings", "⚙", "Einstellungen", SettingsPage))
+NAV = (("accounts", "", "Accounts", AccountsPage), ("games", "", "Spiele", GamesPage),
+       ("servers", "", "Server", ServersPage), ("afk", "", "AFK-Modus", AfkPage), ("graphics", "", "Grafik", GraphicsPage),
+       ("history", "", "Verlauf", HistoryPage), ("tools", "", "Werkzeuge", ToolsPage),
+       ("settings", "", "Einstellungen", SettingsPage))
 NAV_CLASS = {k: c for k, _i, _t, c in NAV}
 
 
@@ -26,7 +26,7 @@ class LockScreen(tk.Frame):
         self.app, self.on_unlock = app, on_unlock
         box = card(self, padx=44, pady=34)
         box.place(relx=0.5, rely=0.5, anchor="center")
-        tk.Label(box, text="🔒", bg=P["card"], fg=P["accent"], font=FONT_BIG).pack()
+        tk.Label(box, text="", bg=P["card"], fg=P["accent"], font=FONT_BIG).pack()
         tk.Label(box, text="Gesperrt", bg=P["card"], fg=P["text"], font=FONT_T).pack(pady=(4, 2))
         tk.Label(box, text="Passwort eingeben, um fortzufahren", bg=P["card"], fg=P["muted"], font=FONT_S).pack()
         self.pw = tk.StringVar()
@@ -107,14 +107,13 @@ class App(tk.Tk):
         side.pack_propagate(False)
         head = tk.Frame(side, bg=P["side"])
         head.pack(fill="x", padx=20, pady=(26, 24))
-        tk.Label(head, text="◆", bg=P["side"], fg=P["accent"], font=FONT_BIG).pack(side="left")
         tt = tk.Frame(head, bg=P["side"])
         tt.pack(side="left", padx=10)
         tk.Label(tt, text="Account Manager", bg=P["side"], fg=P["text"], font=FONT_B).pack(anchor="w")
         tk.Label(tt, text="Roblox · Multi", bg=P["side"], fg=P["muted"], font=FONT_S).pack(anchor="w")
         self.nav = {}
         for key, icon, text, _ in NAV:
-            row = tk.Label(side, text=f"  {icon}   {text}", anchor="w", bg=P["side"], fg=P["muted"], font=FONT_B,
+            row = tk.Label(side, text=f"  {text}", anchor="w", bg=P["side"], fg=P["muted"], font=FONT_B,
                            padx=14, pady=10, cursor="hand2")
             row.pack(fill="x", padx=12, pady=2)
             row.bind("<Button-1>", lambda e, k=key: self.show_page(k))
@@ -127,7 +126,7 @@ class App(tk.Tk):
         self.side_stat.pack(fill="x", padx=6)
         self.side_afk = tk.Label(foot, text="", bg=P["side"], fg=P["muted"], font=FONT_S, justify="left", anchor="w")
         self.side_afk.pack(fill="x", padx=6, pady=(6, 0))
-        self.lock_btn = RButton(foot, "🔒  Jetzt sperren", self.lock, "ghost", bg=P["side"])
+        self.lock_btn = RButton(foot, "Jetzt sperren", self.lock, "ghost", bg=P["side"])
         if self.store.settings.get("use_password"):
             self.lock_btn.pack(fill="x", pady=(12, 8))
         tk.Label(foot, text=f"v{__version__}", bg=P["side"], fg=P["muted"], font=FONT_S).pack(anchor="w", padx=6)
@@ -237,7 +236,7 @@ class App(tk.Tk):
                 return fn()
             return inner
         self.bind_all("<Control-f>", guard(lambda: (self.show_page("accounts"), self.accounts.search_entry.focus_set())))
-        self.bind_all("<Control-a>", guard(lambda: self.current == "accounts" and self.accounts.cardgrid.select_all()))
+        self.bind_all("<Control-a>", guard(lambda: self.current == "accounts" and self.accounts.select_all()))
         self.bind_all("<Control-n>", guard(self.accounts.add_via_browser))
         self.bind_all("<F5>", guard(lambda: self.current == "accounts" and self.accounts.check_selected()))
         self.bind_all("<Delete>", guard(lambda: self.current == "accounts" and self.accounts.remove_selected()))
@@ -403,9 +402,9 @@ class App(tk.Tk):
             if a.next_at:
                 m, sec = divmod(max(0, int(a.next_at - time.time())), 60)
                 left = f" · nächster Druck {m}:{sec:02d}"
-            self.side_afk.configure(text=f"💤 AFK aktiv · {a.windows} Fenster{left}", fg=OK)
+            self.side_afk.configure(text=f"AFK aktiv · {a.windows} Fenster{left}", fg=OK)
         else:
-            self.side_afk.configure(text="💤 AFK aus", fg=P["muted"])
+            self.side_afk.configure(text="AFK aus", fg=P["muted"])
 
     def _status_tick(self):
         self._afk_refresh()

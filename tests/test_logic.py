@@ -28,8 +28,8 @@ class Logic(unittest.TestCase):
     def test_filter(self):
         f = lambda q="", flt="Alle": [a["username"] for a in ACCS if logic.account_matches(a, q, flt)]
         self.assertEqual(f(), ["Alpha", "beta", "Gamma"])
-        self.assertEqual(f(flt="★ Favoriten"), ["Alpha"])
-        self.assertEqual(f(flt="⚠ Abgelaufen"), ["beta"])
+        self.assertEqual(f(flt="Favoriten"), ["Alpha"])
+        self.assertEqual(f(flt="Abgelaufen"), ["beta"])
         self.assertEqual(f(flt="Alts"), ["beta", "Gamma"])
         self.assertEqual(f("farm alts"), ["beta"])
 

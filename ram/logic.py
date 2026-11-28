@@ -34,11 +34,11 @@ def groups_of(accs) -> list:
 
 
 def account_matches(a, query="", flt="Alle") -> bool:
-    if flt == "★ Favoriten" and not a.get("favorite"):
+    if flt == "Favoriten" and not a.get("favorite"):
         return False
-    if flt == "⚠ Abgelaufen" and a.get("status") != "expired":
+    if flt == "Abgelaufen" and a.get("status") != "expired":
         return False
-    if flt not in ("Alle", "★ Favoriten", "⚠ Abgelaufen") and (a.get("group") or "Default") != flt:
+    if flt not in ("Alle", "Favoriten", "Abgelaufen") and (a.get("group") or "Default") != flt:
         return False
     q = (query or "").lower().strip()
     if not q:

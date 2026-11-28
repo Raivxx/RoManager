@@ -1,7 +1,7 @@
 """Browser-Login: startet Chromium (eingebaut, wird einmalig geladen) mit frischem Profil.
 Der Nutzer loggt sich selbst ein, danach wird das .ROBLOSECURITY-Cookie ueber das
 Chrome DevTools Protocol gelesen. Das normale Browserprofil des Nutzers wird nie angefasst."""
-import json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.request, zipfile
+import json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request, zipfile
 
 LOGIN_URL = "https://www.roblox.com/login"
 APPDIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "RobloxAccountManager")
@@ -20,13 +20,21 @@ class _LaunchFailed(Exception):
     pass
 
 
+_SECRET_RE = re.compile(r"_\|WARNING:[^\s'\"]*|\.ROBLOSECURITY[=:]\s*\S+", re.I)
+
+
+def redact(msg: str) -> str:
+    """Entfernt Cookie-Werte aus Protokoll-Zeilen, bevor sie in die Datei geschrieben werden."""
+    return _SECRET_RE.sub("[Cookie entfernt]", str(msg))
+
+
 def log(msg: str):
     if not LOG_ENABLED:
         return
     try:
         os.makedirs(APPDIR, exist_ok=True)
         with open(LOG_FILE, "a", encoding="utf-8") as f:
-            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + redact(msg) + "\n")
     except OSError:
         pass
 

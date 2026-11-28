@@ -99,6 +99,49 @@ def _kdf(password: str, salt: bytes) -> bytes:
     return base64.urlsafe_b64encode(k.derive(password.encode()))
 
 
+MIN_PASSWORD = 8
+SECURE_MARK = "ram_enc"
+
+
+def password_problem(pw: str) -> str | None:
+    """Gibt eine Fehlermeldung zurueck, wenn das Passwort zu schwach ist, sonst None."""
+    if len(pw or "") < MIN_PASSWORD:
+        return f"Das Passwort braucht mindestens {MIN_PASSWORD} Zeichen."
+    if pw.strip() != pw:
+        return "Das Passwort darf nicht mit Leerzeichen beginnen oder enden."
+    return None
+
+
+def write_secure_json(path: str, obj, encrypt: bool):
+    """Schreibt eine JSON-Datei. Mit encrypt und Windows: DPAPI-verschluesselt, sonst Klartext-JSON."""
+    if encrypt and sys.platform == "win32":
+        raw = json.dumps(obj).encode("utf-8")
+        out = {SECURE_MARK: "dpapi", "data": base64.b64encode(_dpapi(raw, True)).decode()}
+    else:
+        out = obj
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=1)
+    os.replace(tmp, path)
+
+
+def read_secure_json(path: str):
+    """Liest eine JSON-Datei, auch alte Klartext-Dateien. None, wenn sie nicht lesbar ist."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            obj = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if isinstance(obj, dict) and obj.get(SECURE_MARK) == "dpapi":
+        if sys.platform != "win32":
+            return None
+        try:
+            return json.loads(_dpapi(base64.b64decode(obj["data"]), False).decode("utf-8"))
+        except (StorageError, KeyError, ValueError):
+            return None   # z. B. andere Windows-Anmeldung: nicht lesbar, Standardwerte nehmen
+    return obj
+
+
 class Store:
     """Dateiformat: JSON-Huelle {mode, salt, data}.
     mode: plain | dpapi | password"""
@@ -115,16 +158,12 @@ class Store:
 
     # -- Einstellungen
     def _load_settings(self):
-        if os.path.exists(self.settings_file):
-            try:
-                with open(self.settings_file, encoding="utf-8") as f:
-                    self.settings.update(json.load(f))
-            except (OSError, ValueError):
-                pass
+        obj = read_secure_json(self.settings_file) if os.path.exists(self.settings_file) else None
+        if isinstance(obj, dict):
+            self.settings.update(obj)
 
     def save_settings(self):
-        with open(self.settings_file, "w", encoding="utf-8") as f:
-            json.dump(self.settings, f, indent=2)
+        write_secure_json(self.settings_file, self.settings, bool(self.settings.get("encrypt", True)))
 
     # -- Accounts
     def needs_password(self) -> bool:
@@ -231,18 +270,12 @@ class Store:
 
     # -- Bibliothek: Spiele, Profile, Verlauf (keine Cookies)
     def _load_library(self):
-        if os.path.exists(self.library_file):
-            try:
-                with open(self.library_file, encoding="utf-8") as f:
-                    self.lib.update(json.load(f))
-            except (OSError, ValueError):
-                pass
+        obj = read_secure_json(self.library_file) if os.path.exists(self.library_file) else None
+        if isinstance(obj, dict):
+            self.lib.update(obj)
 
     def save_library(self):
-        tmp = self.library_file + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.lib, f, indent=1)
-        os.replace(tmp, self.library_file)
+        write_secure_json(self.library_file, self.lib, bool(self.settings.get("encrypt", True)))
 
     def add_history(self, users, place, job="", name=""):
         import time

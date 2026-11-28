@@ -7,7 +7,15 @@ from . import api, browser, flags, logic, roblox
 from .importdlg import ImportDialog
 from .pages import Page
 from .theme import BAD, FONT, FONT_B, FONT_BIG, FONT_H2, FONT_S, OK, P, RButton, WARN, style_menu
-from .widgets import Avatar, CardGrid, ProgressDialog, ask_choice, card
+from .widgets import Avatar, ProgressDialog, ask_choice, card
+
+COLUMNS = (  # id, Überschrift, Breite, Ausrichtung
+    ("name", "Name", 230, "w"),
+    ("group", "Gruppe", 130, "w"),
+    ("status", "Status", 110, "w"),
+    ("robux", "Robux", 110, "e"),
+    ("activity", "Aktivität", 240, "w"),
+)
 
 SORTS = {"Name": "username", "Gruppe": "group", "Robux": "robux", "Zuletzt benutzt": "last",
          "Favoriten zuerst": "fav", "Status": "st", "Aktivität": "act"}
@@ -19,8 +27,6 @@ class AccountsPage(Page):
     def __init__(self, app, parent):
         super().__init__(app, parent)
         self.sort_rev = False
-        self._fetching = set()
-        self.avatars = {}
         self.avatars_big = {}
         self._ctx = None
         self._build_header()
@@ -28,16 +34,33 @@ class AccountsPage(Page):
         self._build_toolbar()
         body = ttk.Frame(self)
         body.pack(fill="both", expand=True, padx=28, pady=(0, 18))
-        self.cardgrid = CardGrid(body, card_w=app.store.settings.get("card_w", 250), card_h=128, on_select=self.show_details,
-                                 on_open=self._on_open, on_menu=self._popup,
-                                 empty="Noch keine Accounts.\nImportiere deine Cookies oder logge dich per Browser ein.")
-        self.cardgrid.pack(side="left", fill="both", expand=True)
+        self._build_list(body)
         side = ttk.Frame(body, width=340)
         side.pack(side="left", fill="y", padx=(18, 0))
         side.pack_propagate(False)
         self._build_details(side)
         self._build_launch(side)
         self.refresh_list()
+
+    def _build_list(self, parent):
+        box = ttk.Frame(parent)
+        box.pack(side="left", fill="both", expand=True)
+        self.tree = ttk.Treeview(box, columns=[c[0] for c in COLUMNS], show="headings", selectmode="extended")
+        for cid, text, width, anchor in COLUMNS:
+            self.tree.heading(cid, text=text, anchor="w" if anchor == "w" else "e")
+            self.tree.column(cid, width=width, minwidth=60, anchor="w" if anchor == "w" else "e",
+                             stretch=(cid == "activity"))
+        self.tree.tag_configure("expired", foreground=BAD)
+        self.tree.tag_configure("ingame", foreground=OK)
+        sb = ttk.Scrollbar(box, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_details())
+        self.tree.bind("<Double-1>", self._on_dbl)
+        self.tree.bind("<Button-3>", self._on_rclick)
+        self.empty = ttk.Label(box, text="Noch keine Accounts.\nImportiere deine Cookies oder logge dich per Browser ein.",
+                               style="BgMuted.TLabel", justify="center")
 
     # ---------------- Aufbau ----------------
     def _build_header(self):
@@ -50,9 +73,9 @@ class AccountsPage(Page):
         ttk.Label(left, textvariable=self.count, style="BgMuted.TLabel").pack(anchor="w", pady=(2, 0))
         right = ttk.Frame(top)
         right.pack(side="right")
-        RButton(right, "▶ Alle starten", lambda: self.app.start_all(), "ghost").pack(side="left", padx=(0, 8))
+        RButton(right, "Alle starten", lambda: self.app.start_all(), "ghost").pack(side="left", padx=(0, 8))
         RButton(right, "＋ Browser-Login", self.add_via_browser, "primary").pack(side="left")
-        RButton(right, "📥 Importieren", self.open_import, "ghost").pack(side="left", padx=8)
+        RButton(right, "Importieren", self.open_import, "ghost").pack(side="left", padx=8)
         RButton(right, "Cookie", self.add_cookie, "ghost").pack(side="left")
 
     def _build_stats(self):
@@ -82,11 +105,11 @@ class AccountsPage(Page):
         cs = ttk.Combobox(bar, textvariable=self.sort, values=list(SORTS), state="readonly", width=16)
         cs.pack(side="left")
         cs.bind("<<ComboboxSelected>>", lambda e: self.refresh_list())
-        RButton(bar, "⇅", self.flip_sort, "ghost", padx=10).pack(side="left", padx=(6, 0))
+        RButton(bar, "Umkehren", self.flip_sort, "ghost", padx=10).pack(side="left", padx=(6, 0))
         actions = ttk.Frame(bar)
         actions.pack(side="right")
-        for text, cmd, kind in (("▶ Beitreten", self.join, "primary"), ("✔ Prüfen", self.check_selected, "ghost"),
-                                ("↻ Aktivität", self.refresh_presence, "ghost"), ("★ Favorit", self.toggle_fav, "ghost"),
+        for text, cmd, kind in (("Beitreten", self.join, "primary"), ("Prüfen", self.check_selected, "ghost"),
+                                ("Aktivität", self.refresh_presence, "ghost"), ("★ Favorit", self.toggle_fav, "ghost"),
                                 ("Entfernen", self.remove_selected, "danger")):
             RButton(actions, text, cmd, kind).pack(side="left", padx=(8, 0))
 
@@ -123,9 +146,9 @@ class AccountsPage(Page):
         self.cb_prof = ttk.Combobox(pr, textvariable=self.prof, state="readonly")
         self.cb_prof.pack(side="left", fill="x", expand=True)
         self.cb_prof.bind("<<ComboboxSelected>>", self.load_profile)
-        RButton(pr, "💾", self.save_profile, "ghost", bg=P["card"], padx=10).pack(side="left", padx=(6, 0))
-        RButton(pr, "🗑", self.del_profile, "ghost", bg=P["card"], padx=10).pack(side="left", padx=(4, 0))
-        RButton(inner, "▶  Beitreten", self.join, "primary", bg=P["card"], pady=11).pack(fill="x", pady=(14, 0))
+        RButton(pr, "Speichern", self.save_profile, "ghost", bg=P["card"], padx=10).pack(side="left", padx=(6, 0))
+        RButton(pr, "Löschen", self.del_profile, "ghost", bg=P["card"], padx=10).pack(side="left", padx=(4, 0))
+        RButton(inner, "Beitreten", self.join, "primary", bg=P["card"], pady=11).pack(fill="x", pady=(14, 0))
         self._fill_profiles()
 
     def _fill_profiles(self):
@@ -159,7 +182,7 @@ class AccountsPage(Page):
 
     # ---------------- Liste ----------------
     def selected(self):
-        return [a for k in self.cardgrid.selected_keys() if (a := self.app.store.find(int(k)))]
+        return [a for k in self.tree.selection() if (a := self.app.store.find(int(k)))]
 
     def flip_sort(self):
         self.sort_rev = not self.sort_rev
@@ -167,34 +190,35 @@ class AccountsPage(Page):
 
     def refresh_list(self):
         accs = self.app.store.accounts
-        self.cb["values"] = ["Alle", "★ Favoriten", "⚠ Abgelaufen"] + logic.groups_of(accs)
+        self.cb["values"] = ["Alle", "Favoriten", "Abgelaufen"] + logic.groups_of(accs)
         if self.filter.get() not in self.cb["values"]:
             self.filter.set("Alle")
         pres = self.app.presence
         shown = [a for a in accs if logic.account_matches(a, self.search.get(), self.filter.get())]
-        items = []
-        for a in logic.sort_accounts(shown, SORTS.get(self.sort.get(), "username"), self.sort_rev, pres):
+        keep = set(self.tree.selection())
+        self.tree.delete(*self.tree.get_children())
+        ordered = logic.sort_accounts(shown, SORTS.get(self.sort.get(), "username"), self.sort_rev, pres)
+        for a in ordered:
             uid = a["user_id"]
             p = pres.get(uid)
             ingame = bool(p and p["type"] == 2)
             act = ""
             if p:
-                act = p["where"][:18] if ingame and p["where"] else p["label"]
+                act = p["where"][:30] if ingame and p["where"] else p["label"]
             g = a.get("group") or ""
-            prem = "Premium · " if a.get("premium") else ""
-            items.append({
-                "key": str(uid), "title": a["username"], "fav": bool(a.get("favorite")),
-                "sub": prem + (a.get("notes") or f"ID {uid}"),
-                "pill": g if g and g != "Default" else None,
-                "status": a.get("status"),
-                "big": ("R$ " + logic.fmt_num(a["robux"])) if a.get("robux") is not None else "R$ –",
-                "small": act or "–", "small_color": OK if ingame else None,
-            })
-        self.cardgrid.set_items(items)
-        for k in self.cardgrid.order:
-            if int(k) in self.avatars:
-                self.cardgrid.set_image(k, self.avatars[int(k)])
-        self._fetch_avatars([int(k) for k in self.cardgrid.order if int(k) not in self.avatars])
+            name = ("★ " if a.get("favorite") else "") + a["username"]
+            status = {"ok": "gültig", "expired": "abgelaufen"}.get(a.get("status"), "ungeprüft")
+            robux = logic.fmt_num(a["robux"]) if a.get("robux") is not None else "–"
+            tags = ("expired",) if a.get("status") == "expired" else (("ingame",) if ingame else ())
+            self.tree.insert("", "end", iid=str(uid), tags=tags,
+                             values=(name, g if g != "Default" else "", status, robux, act or "–"))
+        for iid in keep:
+            if self.tree.exists(iid):
+                self.tree.selection_add(iid)
+        if ordered:
+            self.empty.place_forget()
+        else:
+            self.empty.place(in_=self.tree, relx=0.5, rely=0.4, anchor="center")
         s = logic.account_stats(accs)
         self.count.set(f"{s['total']} Account{'s' if s['total'] != 1 else ''}  •  {s['ok']} gültig  •  {s['expired']} abgelaufen")
         self.stat_vars["total"].set(str(s["total"]))
@@ -205,28 +229,13 @@ class AccountsPage(Page):
         if hasattr(self.app, "show_side_stats"):
             self.app.show_side_stats()
 
-    def _fetch_avatars(self, uids):
-        uids = [u for u in uids if u not in self._fetching][:100]
-        if not uids:
-            return
-        self._fetching.update(uids)
-
-        def done(res, err):
-            for uid, data in (res or {}).items():
-                try:
-                    self.avatars[uid] = tk.PhotoImage(data=base64.b64encode(data))
-                    self.cardgrid.set_image(str(uid), self.avatars[uid])
-                except tk.TclError:
-                    pass
-        self.app.bg(lambda: api.headshots_batch(uids, 48), done)
-
     def show_details(self):
         sel = self.selected()
         if not sel:
             self.av.set("?")
             self.d_name.configure(text="Kein Account gewählt")
             self.d_sub.configure(text="")
-            self.d_stats.configure(text="Klicke auf eine Karte.\nStrg oder Umschalt = mehrere auswählen.")
+            self.d_stats.configure(text="Wähle einen Account in der Liste.\nStrg oder Umschalt = mehrere auswählen.")
             return
         if len(sel) > 1:
             self.av.set("+")
@@ -268,12 +277,29 @@ class AccountsPage(Page):
             if a:
                 webbrowser.open(f"https://www.roblox.com/users/{a['user_id']}/profile")
 
+    def _on_dbl(self, e):
+        iid = self.tree.identify_row(e.y)
+        if iid:
+            self.tree.selection_set(iid)
+            self._on_open(iid)
+
+    def _on_rclick(self, e):
+        iid = self.tree.identify_row(e.y)
+        if not iid:
+            return
+        if iid not in self.tree.selection():
+            self.tree.selection_set(iid)
+        self._popup(iid, e)
+
+    def select_all(self):
+        self.tree.selection_set(self.tree.get_children())
+
     # ---------------- Kontextmenü ----------------
     def _popup(self, key, e):
         self._ctx = self.app.store.find(int(key))
         m = tk.Menu(self, tearoff=0)
         style_menu(m)
-        m.add_command(label="▶  Beitreten", command=self.join)
+        m.add_command(label="Beitreten", command=self.join)
         m.add_command(label="Server dieses Accounts übernehmen", command=self.join_same_server)
         m.add_separator()
         m.add_command(label="★  Favorit umschalten", command=self.toggle_fav)

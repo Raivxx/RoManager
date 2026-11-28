@@ -21,6 +21,14 @@ ExoPanda verschluesselt seine `.cookie`-Dateien mit DPAPI **und einer eigenen Zu
 ## Fehlersuche bei der EXE
 Geht die EXE sofort wieder zu bzw. bleibt ein schwarzes Fenster offen: `build-debug.bat` ausfuehren -> `dist\RobloxAccountManager-debug.exe` starten -> die rote Fehlermeldung steht im Fenster und zusaetzlich in `%APPDATA%\RobloxAccountManager\crash.txt`.
 
+## Neu in 2.5: Design und Sicherheit
+
+- Accounts als Liste (wie im Original): Mehrfachauswahl mit Strg und Umschalt, Doppelklick startet, Rechtsklick öffnet das Menü.
+- Dunkle Farben des Originals, ohne Emojis und Verzierungen.
+- Einstellungen (`Settings.json`) und Bibliothek (`Library.json`) werden per Windows (DPAPI) verschlüsselt. Alte Klartext-Dateien werden weiter gelesen und beim nächsten Speichern umgestellt.
+- Passwort-Verschlüsselung braucht mindestens 8 Zeichen.
+- Das Protokoll schwärzt Cookie-Werte, bevor es geschrieben wird.
+
 ## Updates (ab 2.4)
 
 - Beim Start sucht der Manager im Hintergrund nach einer neuen Version im GitHub-Repo `lukasdergoat08/RobloxACCManger` (Einstellungen → Allgemein → „Beim Start nach Updates suchen“).

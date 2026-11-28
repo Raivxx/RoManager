@@ -38,16 +38,15 @@ class GuiStub(unittest.TestCase):
             self.app.show_page(key)
         self.assertIn("afk", self.app.pages)
 
-    def test_card_selection(self):
-        cg = self.app.accounts.cardgrid
-        cg.set_items([{"key": "1", "title": "A"}, {"key": "2", "title": "B"}, {"key": "3", "title": "C"}])
-        cg._click("1", types.SimpleNamespace(state=0))
-        cg._click("3", types.SimpleNamespace(state=0x4))
-        self.assertEqual(cg.selected_keys(), ["1", "3"])
-        cg._click("2", types.SimpleNamespace(state=0x1))
-        self.assertEqual(cg.selected_keys(), ["2", "3"])
-        cg.select_all()
-        self.assertEqual(len(cg.selected_keys()), 3)
+    def test_account_list_selection(self):
+        acc = self.app.accounts
+        acc.refresh_list()
+        ids = list(acc.tree.get_children())
+        self.assertEqual(len(ids), 2)
+        acc.tree.selection_set(ids[0])
+        self.assertEqual([a["user_id"] for a in acc.selected()], [int(ids[0])])
+        acc.select_all()
+        self.assertEqual(len(acc.selected()), 2)
 
     def test_settings_save_and_validate(self):
         sp = self.app._page("settings")

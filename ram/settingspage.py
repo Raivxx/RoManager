@@ -5,6 +5,7 @@ from tkinter import filedialog, simpledialog, ttk
 from . import roblox
 from .afk import KEYS, MODES
 from .pages import Page, open_path
+from .storage import password_problem
 from .storage import APPDIR, BACKUP_DIR, DEFAULT_SETTINGS, StorageError
 from .theme import ACCENTS, FONT, FONT_B, FONT_S, FONT_T, P, THEMES, RButton
 from .widgets import ScrollFrame, Switch, card
@@ -12,7 +13,7 @@ from . import browser
 
 # (Schluessel, Art, Bezeichnung, Hinweis, Zusatz)  Art: bool | int (Zusatz=(min,max)) | choice (Zusatz=Liste) | text
 SCHEMA = [
-    ("Allgemein", "⚙", [
+    ("Allgemein", "", [
         ("multi_roblox", "bool", "Multi Roblox", "Mehrere Roblox-Fenster gleichzeitig. Roblox vorher ganz schließen.", None),
         ("auto_check", "bool", "Beim Start prüfen", "Alle Cookies werden beim Öffnen automatisch geprüft.", None),
         ("check_interval", "int", "Regelmäßig prüfen (Minuten)", "0 = aus. Prüft im Hintergrund in diesem Abstand.", (0, 1440)),
@@ -28,14 +29,14 @@ SCHEMA = [
         ("update_check", "bool", "Beim Start nach Updates suchen", "Prüft das GitHub-Repo still im Hintergrund (nur EXE unter Windows).", None),
         ("auto_update", "bool", "Updates ohne Rückfrage installieren", "Aus: vorher fragen. Ein Update startet das Programm neu.", None),
     ]),
-    ("AFK-Modus", "💤", [
+    ("AFK-Modus", "", [
         ("afk_autostart", "bool", "Beim Start aktivieren", "Der AFK-Modus läuft sofort nach dem Öffnen des Managers.", None),
         ("afk_key", "choice", "Taste", "Wird in jedem Roblox-Fenster gedrückt. F15/F16 tun im Spiel meist nichts.", list(KEYS)),
         ("afk_mode", "choice", "Modus", "Hintergrund: ohne Fokuswechsel. Vordergrund: holt jedes Fenster kurz nach vorne.", MODES),
         ("afk_min", "int", "Mindestabstand (Min.)", "Untere Grenze des zufälligen Abstands.", (1, 60)),
         ("afk_max", "int", "Höchstabstand (Min.)", "Obere Grenze des zufälligen Abstands.", (1, 120)),
     ]),
-    ("Darstellung", "🎨", [
+    ("Darstellung", "", [
         ("theme", "choice", "Theme", "Farbschema. Wirkt sofort.", list(THEMES)),
         ("accent", "choice", "Akzentfarbe", "Farbe für Buttons und Auswahl.", list(ACCENTS)),
         ("font_scale", "choice", "Schriftgröße", "Skaliert alle Texte.", [("Klein", 0.9), ("Normal", 1.0), ("Groß", 1.15), ("Sehr groß", 1.3)]),
@@ -43,23 +44,23 @@ SCHEMA = [
          [("Kompakt", 220), ("Normal", 250), ("Groß", 300)]),
         ("toast_ms", "int", "Dauer der Meldungen (ms)", "Wie lange Hinweise unten rechts stehen.", (1000, 15000)),
     ]),
-    ("Sicherheit", "🔐", [
+    ("Sicherheit", "", [
         ("use_password", "bool", "Passwort-Verschlüsselung", "Accounts mit eigenem Passwort (AES) verschlüsseln. "
                                                              "Ohne Passwort schützt nur Windows (DPAPI).", None),
         ("lock_minutes", "int", "Automatisch sperren (Min.)", "0 = nie. Braucht die Passwort-Verschlüsselung.", (0, 240)),
         ("clipboard_clear", "int", "Zwischenablage leeren nach (Sek.)", "Gilt für kopierte Cookies. 0 = nie.", (0, 600)),
         ("confirm_cookie_copy", "bool", "Warnung vor Cookie-Kopie", "Fragt nach, bevor ein Cookie in die Zwischenablage kommt.", None),
     ]),
-    ("Netzwerk", "🌐", [
+    ("Netzwerk", "", [
         ("http_timeout", "int", "Zeitlimit Anfragen (Sek.)", "Wie lange auf Roblox gewartet wird.", (5, 120)),
         ("rate_retries", "int", "Wiederholungen bei Rate-Limit", "Wie oft bei „zu viele Anfragen“ erneut versucht wird.", (0, 6)),
         ("proxy", "text", "Proxy", "Optional, z. B. http://host:port. Wirkt nach einem Neustart.", None),
     ]),
-    ("Backup & Daten", "💾", [
+    ("Backup & Daten", "", [
         ("auto_backup", "bool", "Automatisch sichern", "Stündliche Sicherung der Accounts-Datei.", None),
         ("backup_keep", "int", "Anzahl Sicherungen", "Ältere automatische Sicherungen werden gelöscht.", (1, 50)),
     ]),
-    ("Protokoll", "📝", [
+    ("Protokoll", "", [
         ("log_enabled", "bool", "Protokoll schreiben", "Schreibt Ereignisse in log.txt im Datenordner.", None),
     ]),
 ]
@@ -91,7 +92,7 @@ class SettingsPage(Page):
 
         bottom = ttk.Frame(self)
         bottom.pack(side="bottom", fill="x", padx=28, pady=(0, 18))
-        RButton(bottom, "💾  Speichern", self.save, "primary").pack(side="right")
+        RButton(bottom, "Speichern", self.save, "primary").pack(side="right")
         RButton(bottom, "Verwerfen", lambda: self.app.rebuild("settings"), "ghost").pack(side="right", padx=8)
 
         body = ttk.Frame(self)
@@ -101,7 +102,7 @@ class SettingsPage(Page):
         nav.pack_propagate(False)
         self.cat_btns = {}
         for title, icon, _items in SCHEMA:
-            b = RButton(nav, f"{icon}   {title}", lambda t=title: self.show_cat(t), "chip", bg=P["bg"], padx=14, pady=10)
+            b = RButton(nav, title, lambda t=title: self.show_cat(t), "chip", bg=P["bg"], padx=14, pady=10)
             b.pack(fill="x", pady=2)
             self.cat_btns[title] = b
         self.content = tk.Frame(body, bg=P["bg"])
@@ -162,6 +163,9 @@ class SettingsPage(Page):
     def change_pw(self):
         pw = simpledialog.askstring("Passwort", "Neues Passwort:", show="*", parent=self)
         if pw:
+            problem = password_problem(pw)
+            if problem:
+                return self.app.toast_msg(problem, "error", 6000)
             self.app.store.password = pw
             self.vars["use_password"].set(True)
             self.app.toast_msg("Passwort gesetzt – „Speichern“ nicht vergessen", "info")
@@ -218,6 +222,9 @@ class SettingsPage(Page):
             return self.app.toast_msg(f"Eingabe prüfen: {ex}", "error", 6000)
         if values["use_password"] and not self.app.store.password:
             pw = simpledialog.askstring("Passwort", "Neues Passwort für die Verschlüsselung:", show="*", parent=self)
+            if pw and password_problem(pw):
+                self.app.toast_msg(password_problem(pw), "error", 6000)
+                pw = None
             if pw:
                 self.app.store.password = pw
             else:

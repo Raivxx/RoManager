@@ -28,9 +28,9 @@ class ImportDialog(tk.Toplevel):
                  bg=P["panel"], fg=P["muted"], font=FONT_S, justify="left", wraplength=560).pack(anchor="w", pady=(6, 14))
         row = tk.Frame(f, bg=P["panel"])
         row.pack(fill="x")
-        RButton(row, "📁  Ordner wählen", self.pick_folder, "primary", bg=P["panel"], pady=10).pack(side="left")
-        RButton(row, "📄  Dateien wählen", self.pick_files, bg=P["panel"], pady=10).pack(side="left", padx=10)
-        self.btn_diag = RButton(row, "🩺 Diagnose kopieren", self.copy_diag, "ghost", bg=P["panel"], pady=10)
+        RButton(row, "Ordner wählen", self.pick_folder, "primary", bg=P["panel"], pady=10).pack(side="left")
+        RButton(row, "Dateien wählen", self.pick_files, bg=P["panel"], pady=10).pack(side="left", padx=10)
+        self.btn_diag = RButton(row, "Diagnose kopieren", self.copy_diag, "ghost", bg=P["panel"], pady=10)
         self.btn_diag.pack(side="right")
         self.btn_diag.set_disabled(True)
         self.unknown = []

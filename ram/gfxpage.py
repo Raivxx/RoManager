@@ -16,8 +16,8 @@ class GraphicsPage(Page):
         s = app.store.settings
         gfx = s["gfx"]
         r = self.header()
-        RButton(r, "⚡ Jetzt anwenden", self.apply_now, "primary").pack(side="right")
-        RButton(r, "💾 Speichern", self.save).pack(side="right", padx=8)
+        RButton(r, "Jetzt anwenden", self.apply_now, "primary").pack(side="right")
+        RButton(r, "Speichern", self.save).pack(side="right", padx=8)
         sf = ScrollFrame(self)
         sf.pack(fill="both", expand=True, padx=(24, 8), pady=(0, 14))
         body = sf.body
@@ -55,7 +55,7 @@ class GraphicsPage(Page):
         self.cb_up.pack(side="left", padx=8)
         RButton(ur, "Laden", self.load_user_preset, bg=P["panel"]).pack(side="left")
         RButton(ur, "Aktuelle Auswahl speichern…", self.save_user_preset, bg=P["panel"]).pack(side="left", padx=8)
-        RButton(ur, "🗑", self.del_user_preset, "ghost", bg=P["panel"], padx=10).pack(side="left")
+        RButton(ur, "Löschen", self.del_user_preset, "ghost", bg=P["panel"], padx=10).pack(side="left")
         RButton(ur, "Alle Flags entfernen", self.reset_all, "danger", bg=P["panel"]).pack(side="right")
 
         # ---- Mitte: zwei Spalten
@@ -84,9 +84,9 @@ class GraphicsPage(Page):
             self.txt.insert("1.0", json.dumps(gfx["custom"], indent=2))
         br = tk.Frame(cf, bg=P["panel"])
         br.pack(fill="x", pady=(10, 0))
-        RButton(br, "✔ Prüfen", self.check_custom, bg=P["panel"]).pack(side="left")
-        RButton(br, "📂 Aus Datei laden…", self.load_custom_file, bg=P["panel"]).pack(side="left", padx=8)
-        RButton(br, "⬇ Aktuelle Roblox-Datei einlesen", self.read_current, bg=P["panel"]).pack(side="left")
+        RButton(br, "Prüfen", self.check_custom, bg=P["panel"]).pack(side="left")
+        RButton(br, "Aus Datei laden…", self.load_custom_file, bg=P["panel"]).pack(side="left", padx=8)
+        RButton(br, "Aktuelle Roblox-Datei einlesen", self.read_current, bg=P["panel"]).pack(side="left")
         self._refresh_presets()
         self._status()
 

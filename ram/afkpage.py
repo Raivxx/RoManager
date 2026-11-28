@@ -13,7 +13,7 @@ class AfkPage(Page):
     def __init__(self, app, parent):
         super().__init__(app, parent)
         r = self.header()
-        RButton(r, "⚙  Einstellungen", lambda: self.app.show_page("settings"), "ghost").pack(side="right")
+        RButton(r, "Einstellungen", lambda: self.app.show_page("settings"), "ghost").pack(side="right")
 
         hero = card(self)
         hero.pack(fill="x", padx=28, pady=(0, 16))
@@ -48,9 +48,9 @@ class AfkPage(Page):
         tk.Label(ai, text="Schnellaktionen", bg=P["card"], fg=P["text"], font=FONT_H2).pack(anchor="w")
         row = tk.Frame(ai, bg=P["card"])
         row.pack(fill="x", pady=(12, 0))
-        RButton(row, "▶  Alle Accounts starten", lambda: self.app.start_all(), "primary", bg=P["card"], pady=11).pack(side="left")
-        RButton(row, "▶  Alle starten + AFK", lambda: self.app.start_all(afk=True), "primary", bg=P["card"], pady=11).pack(side="left", padx=10)
-        RButton(row, "⏯  Jetzt einmal drücken", self.press_now, "ghost", bg=P["card"], pady=11).pack(side="left")
+        RButton(row, "Alle Accounts starten", lambda: self.app.start_all(), "primary", bg=P["card"], pady=11).pack(side="left")
+        RButton(row, "Alle starten + AFK", lambda: self.app.start_all(afk=True), "primary", bg=P["card"], pady=11).pack(side="left", padx=10)
+        RButton(row, "Jetzt einmal drücken", self.press_now, "ghost", bg=P["card"], pady=11).pack(side="left")
         tk.Label(ai, text="„Alle starten“ nimmt Place-ID, Job-ID und Data aus dem Start-Feld auf der Accounts-Seite.",
                  bg=P["card"], fg=P["muted"], font=FONT_S).pack(anchor="w", pady=(12, 0))
 
