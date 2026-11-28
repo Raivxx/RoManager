@@ -205,6 +205,10 @@ class MainWindow(QMainWindow):
         self.start_btn.setEnabled(False)  # nur mit Auswahl aktiv, siehe update_status
         self.start_btn.clicked.connect(self.accounts.start_selected)
         th.addWidget(self.start_btn)
+        self.start_all_btn = button("Alle starten")
+        self.start_all_btn.setToolTip("Startet alle gültigen Konten")
+        self.start_all_btn.clicked.connect(self.accounts.start_all)
+        th.addWidget(self.start_all_btn)
         lock = button("Sperren")
         lock.clicked.connect(self.lock_now)
         th.addWidget(lock)
@@ -266,6 +270,7 @@ class MainWindow(QMainWindow):
         self.st_sel.setText(f"● {sel} ausgewählt" if sel else "Keine Auswahl")
         self.st_count.setText(f"{len(rows)} Konto" if len(rows) == 1 else f"{len(rows)} Konten")
         self.start_btn.setEnabled(sel > 0)
+        self.start_all_btn.setEnabled(any(a.get("live") != "expired" for a in self.accounts.rows))
         self.st_online.setText(f"● {online} online")
         self.st_game.setText(f"● {game} im Spiel")
 
