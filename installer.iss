@@ -30,7 +30,7 @@ Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 Name: "desktopicon"; Description: "Desktop-Verknüpfung erstellen"; GroupDescription: "Zusätzliche Symbole:"
 
 [Files]
-Source: "dist\RobloxAccountManager.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\RobloxAccountManager\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\RobloxAccountManager.exe"
