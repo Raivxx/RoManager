@@ -42,20 +42,15 @@ Im Release liegt neben der EXE auch `RobloxAccountManager-Setup.exe`. Der Instal
 - Passwort-Verschlüsselung braucht mindestens 8 Zeichen.
 - Das Protokoll schwärzt Cookie-Werte, bevor es geschrieben wird.
 
-## Updates (ab 2.4)
+## Installation und Updates (ab 2.7)
 
-- Beim Start sucht der Manager im Hintergrund nach einer neuen Version im GitHub-Repo `lukasdergoat08/RobloxACCManger` (Einstellungen → Allgemein → „Beim Start nach Updates suchen“).
-- Manuell: Werkzeuge → „Auf Updates prüfen“.
-- Vor dem Installieren fragt der Manager nach. Mit „Updates ohne Rückfrage installieren“ geht es automatisch.
-- Heruntergeladen wird das ZIP `RobloxAccountManager-win64.zip` aus dem Release. Ohne passende SHA-256-Prüfsumme (`RobloxAccountManager-win64.zip.sha256`) wird nichts installiert.
-- Der alte Programmordner bleibt als `RobloxAccountManager.bak` erhalten. Accounts, Cookies und Einstellungen liegen in `%APPDATA%` und bleiben unberührt.
-- Automatische Updates funktionieren nur, wenn das Programm in einem Ordner namens `RobloxAccountManager` liegt, also über den Setup-Installer installiert wurde.
+- Das Release enthält **genau eine Datei:** `RobloxAccountManager.exe`. Sie ist ein Installer: Doppelklick, dann dem Assistenten folgen (Ordner wählen, Desktop-Symbol optional, Installieren).
+- Deinstallieren geht wie bei anderen Programmen über „Apps“ in den Windows-Einstellungen. Accounts, Cookies und Einstellungen in `%APPDATA%` bleiben dabei erhalten.
+- Beim Start sucht der Manager im Hintergrund nach einer neuen Version (Einstellungen → Allgemein → „Beim Start nach Updates suchen“). Manuell: Werkzeuge → „Auf Updates prüfen“.
+- Ein Update lädt dieselbe Datei und installiert sie still. Die SHA-256-Prüfsumme steht in der Beschreibung des Releases. Stimmt sie nicht, wird nichts installiert.
+- Automatische Updates funktionieren nur, wenn das Programm über diesen Installer installiert wurde.
 
-**Damit Updates funktionieren, muss das Release so aussehen:**
-1. Die Versionsnummer in `ram/__init__.py` erhöhen. Der Build-Workflow legt dann automatisch das Release `vX.Y.Z` an.
-2. Im Release liegen `RobloxAccountManager-win64.zip`, die `.sha256`-Datei und `RobloxAccountManager-Setup.exe`.
-
-**Wichtig nach 2.7:** Ab Version 2.7 gibt es nur noch den Ordner-Build. Einmalig den Setup-Installer 2.7 installieren, danach laufen Updates automatisch.
+**Ein neues Release** entsteht automatisch, sobald die Versionsnummer in `ram/__init__.py` erhöht wird.
 
 ## Neu in 2.3: AFK-Modus und Ein-Klick-Start
 - **AFK-Modus** (Seite „AFK-Modus“): drückt in zufälligen Abständen (einstellbar, z. B. alle 5–10 Min.) eine harmlose Taste in allen Roblox-Fenstern. Taste wählbar (F15, F16, Shift, Strg, Leertaste). Modus „Hintergrund“ wechselt den Fokus nicht, „Vordergrund“ holt jedes Fenster kurz nach vorne. Ein-/Ausschalten per Schalter, Live-Status in der Seitenleiste, Button „Jetzt einmal drücken“, Option „Beim Start aktivieren“.

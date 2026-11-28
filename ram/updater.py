@@ -1,28 +1,26 @@
 """Automatische Updates ueber GitHub-Releases.
 
-Ein Release enthaelt ein ZIP mit dem kompletten Programmordner (RobloxAccountManager/...) und eine
-SHA-256-Pruefsumme. Ablauf: neuestes Release lesen -> Version vergleichen -> ZIP laden und pruefen ->
-beim Beenden ersetzt ein Hilfsskript den Programmordner (der alte bleibt als .bak erhalten) und startet
-das neue Programm. Accounts, Cookies und Einstellungen liegen in %APPDATA% und bleiben unberuehrt.
+Ein Release enthaelt genau eine Datei: RobloxAccountManager.exe. Sie ist ein Installer, den man doppelklickt.
+Die SHA-256-Pruefsumme des Installers steht in der Beschreibung des Releases.
+Ablauf: neuestes Release lesen -> Version vergleichen -> Installer laden und pruefen ->
+beim Beenden startet ein Hilfsskript den Installer still, der das Programm aktualisiert, und startet es neu.
+Accounts, Cookies und Einstellungen liegen in %APPDATA% und bleiben unberuehrt.
 
-Schutz: nur GitHub-Adressen, die Pruefsumme muss stimmen, das ZIP darf nur Dateien im Programmordner
-enthalten (keine Pfadtricks). Das schuetzt vor Uebertragungsfehlern und Manipulation unterwegs, nicht davor,
-dass jemand mit Schreibzugriff aufs Repo ein boeses Release hochlaedt - deshalb 2FA am GitHub-Konto."""
-import hashlib, json, os, re, shutil, subprocess, sys, urllib.error, urllib.request, zipfile
+Schutz: nur GitHub-Adressen, die Pruefsumme muss stimmen, und die Datei muss ein Programm sein (MZ-Kopf).
+Das schuetzt vor Uebertragungsfehlern und Manipulation unterwegs, nicht davor, dass jemand mit
+Schreibzugriff aufs Repo ein boeses Release hochlaedt - deshalb 2FA am GitHub-Konto."""
+import hashlib, json, os, re, subprocess, sys, urllib.error, urllib.request
 from urllib.parse import urlsplit
 
 from . import __version__
 from .storage import APPDIR
 
 UPDATE_REPO = "lukasdergoat08/RobloxACCManger"
-ZIP_NAME = "RobloxAccountManager-win64.zip"
-HASH_NAME = ZIP_NAME + ".sha256"
+SETUP_NAME = "RobloxAccountManager.exe"  # der Installer ist die einzige Release-Datei
 FOLDER = "RobloxAccountManager"
 EXE_NAME = "RobloxAccountManager.exe"
-MAX_ZIP = 400 * 1024 * 1024
-MIN_ZIP = 5 * 1024 * 1024
-MAX_FILES = 3000
-MAX_UNPACKED = 1024 * 1024 * 1024
+MAX_SETUP = 400 * 1024 * 1024
+MIN_SETUP = 2 * 1024 * 1024
 UPDATE_DIR = os.path.join(APPDIR, "update")
 ALLOWED_HOSTS = {
     "api.github.com", "github.com", "objects.githubusercontent.com",
@@ -49,6 +47,12 @@ def parse_version(text):
 def is_newer(remote, local=None):
     r, loc = parse_version(remote), parse_version(local or __version__)
     return bool(r and loc and r > loc)
+
+
+def parse_setup_hash(notes):
+    """Liest die SHA-256-Pruefsumme des Installers aus der Beschreibung des Releases."""
+    m = re.search(r"SHA256[^\n]*?\b([0-9a-fA-F]{64})\b", str(notes or ""))
+    return m.group(1).lower() if m else ""
 
 
 def host_ok(url):
@@ -80,10 +84,11 @@ def latest_release() -> dict:
     with _open(f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest") as r:
         data = json.loads(r.read().decode("utf-8", "replace"))
     tag = str(data.get("tag_name") or "")
+    body = data.get("body") or ""
     assets = {a.get("name"): a.get("browser_download_url") for a in data.get("assets") or []}
     return {"tag": tag, "version": tag.lstrip("vV"), "name": data.get("name") or tag,
-            "notes": (data.get("body") or "").strip()[:1200], "zip": assets.get(ZIP_NAME),
-            "hash": assets.get(HASH_NAME), "page": data.get("html_url") or ""}
+            "notes": body.strip()[:1200], "setup": assets.get(SETUP_NAME),
+            "hash": parse_setup_hash(body), "page": data.get("html_url") or ""}
 
 
 def check():
@@ -93,8 +98,8 @@ def check():
         raise UpdateError("Der Release-Tag ist keine Versionsnummer (z. B. v2.7.0)")
     if not is_newer(rel["version"]):
         return None
-    if not rel["zip"] or not rel["hash"]:
-        raise UpdateError("Neues Release, aber das Programm-Paket oder die Prüfsumme fehlt – Update abgelehnt")
+    if not rel["setup"] or not rel["hash"]:
+        raise UpdateError("Neues Release, aber der Installer oder die Prüfsumme fehlt – Update abgelehnt")
     return rel
 
 
@@ -105,144 +110,83 @@ def _rm(path):
         pass
 
 
-def _new_dir():
-    return os.path.join(UPDATE_DIR, "new")
-
-
-def check_zip_members(names):
-    """Prueft die Eintraege des ZIPs: nur Dateien unter RobloxAccountManager/, keine Pfadtricks."""
-    if not names or len(names) > MAX_FILES:
-        raise UpdateError("Das Update-Paket hat einen ungültigen Umfang – Update abgelehnt")
-    for raw in names:
-        name = raw.replace("\\", "/")
-        if name.startswith("/") or re.match(r"^[A-Za-z]:", name) or ".." in name.split("/"):
-            raise UpdateError("Das Update-Paket enthält unsichere Pfade – Update abgelehnt")
-        if name != FOLDER + "/" and not name.startswith(FOLDER + "/"):
-            raise UpdateError("Das Update-Paket hat einen unerwarteten Aufbau – Update abgelehnt")
-
-
-def extract(zip_path) -> str:
-    """Entpackt das geprüfte ZIP nach update/new und gibt den Programmordner zurück."""
-    new = _new_dir()
-    shutil.rmtree(new, ignore_errors=True)
-    os.makedirs(new, exist_ok=True)
-    try:
-        with zipfile.ZipFile(zip_path) as z:
-            infos = z.infolist()
-            check_zip_members([i.filename for i in infos])
-            if sum(i.file_size for i in infos) > MAX_UNPACKED:
-                raise UpdateError("Das Update-Paket ist unerwartet groß – Update abgelehnt")
-            z.extractall(new)
-    except zipfile.BadZipFile:
-        raise UpdateError("Das Update-Paket ist beschädigt – Update abgelehnt")
-    folder = os.path.join(new, FOLDER)
-    if not os.path.isfile(os.path.join(folder, EXE_NAME)):
-        raise UpdateError(f"{EXE_NAME} fehlt im Update-Paket")
-    return folder
-
-
 def download(rel, progress=lambda done, total: None) -> str:
-    """Laedt das ZIP, prueft SHA-256 und Dateikopf, entpackt es und gibt den neuen Programmordner zurueck."""
+    """Laedt den Installer, prueft SHA-256 und Programmkopf. Gibt den Pfad der Datei zurueck."""
     os.makedirs(UPDATE_DIR, exist_ok=True)
-    with _open(rel["hash"]) as r:
-        parts = r.read().decode("utf-8", "replace").split()
-    expected = parts[0].lower() if parts else ""
+    expected = (rel.get("hash") or "").lower()
     if not re.fullmatch(r"[0-9a-f]{64}", expected):
         raise UpdateError("Die Prüfsumme im Release ist ungültig – Update abgelehnt")
-    part = os.path.join(UPDATE_DIR, ZIP_NAME + ".part")
+    part = os.path.join(UPDATE_DIR, SETUP_NAME + ".part")
     h, done = hashlib.sha256(), 0
     try:
-        with _open(rel["zip"], timeout=30) as r, open(part, "wb") as f:
+        with _open(rel["setup"], timeout=30) as r, open(part, "wb") as f:
             total = int(r.headers.get("Content-Length") or 0)
             while True:
                 chunk = r.read(256 * 1024)
                 if not chunk:
                     break
                 done += len(chunk)
-                if done > MAX_ZIP:
-                    raise UpdateError("Das Paket ist unerwartet groß – Update abgelehnt")
+                if done > MAX_SETUP:
+                    raise UpdateError("Der Installer ist unerwartet groß – Update abgelehnt")
                 h.update(chunk)
                 f.write(chunk)
                 progress(done, total)
         if h.hexdigest() != expected:
             raise UpdateError("Prüfsumme stimmt nicht – Download verworfen")
-        if os.path.getsize(part) < MIN_ZIP:
-            raise UpdateError("Das Paket ist zu klein – Update abgelehnt")
+        if os.path.getsize(part) < MIN_SETUP:
+            raise UpdateError("Der Installer ist zu klein – Update abgelehnt")
         with open(part, "rb") as f:
-            if f.read(2) != b"PK":
-                raise UpdateError("Das Paket ist kein ZIP – Update abgelehnt")
+            if f.read(2) != b"MZ":
+                raise UpdateError("Die Datei ist kein Programm – Update abgelehnt")
     except BaseException:
         _rm(part)
         raise
-    zip_path = os.path.join(UPDATE_DIR, ZIP_NAME)
-    os.replace(part, zip_path)
-    return extract(zip_path)
+    dest = os.path.join(UPDATE_DIR, SETUP_NAME)
+    os.replace(part, dest)
+    return dest
 
 
-def app_dir() -> str:
-    """Der Ordner des laufenden Programms. Ersetzt wird nur ein Ordner namens RobloxAccountManager."""
-    path = os.path.dirname(os.path.abspath(sys.executable))
-    if os.path.basename(path) != FOLDER:
-        raise UpdateError(f"Das Programm liegt nicht in einem Ordner „{FOLDER}“ – Update abgelehnt. "
-                          "Bitte den Setup-Installer nutzen.")
+def app_exe() -> str:
+    """Pfad der installierten EXE. Nur wenn sie in einem Ordner namens RobloxAccountManager liegt,
+    also ueber den Setup-Installer installiert wurde."""
+    path = os.path.abspath(sys.executable)
+    if os.path.basename(os.path.dirname(path)) != FOLDER:
+        raise UpdateError("Das Programm wurde nicht über den Setup-Installer installiert – Update abgelehnt. "
+                          "Bitte einmal den Installer aus dem Release nutzen.")
     return path
 
 
-def batch_script(app: str, new_folder: str, update_dir: str) -> str:
-    """Hilfsskript ohne Pipes und ohne Zusatzfenster. Benennt den Programmordner um, bis er nicht mehr
-    gesperrt ist (ca. 3 Minuten), setzt den neuen Ordner an seine Stelle und startet das Programm."""
+def batch_script(setup: str, exe: str) -> str:
+    """Hilfsskript ohne Pipes und ohne Zusatzfenster: wartet, bis das Programm beendet ist,
+    fuehrt den Installer still aus und startet das aktualisierte Programm."""
     return ("@echo off\r\n"
             "chcp 65001 >nul\r\n"
-            f'set "APP={app}"\r\n'
-            f'set "NEW={new_folder}"\r\n'
-            f'set "UPD={update_dir}"\r\n'
-            "set /a TRIES=0\r\n"
-            ":retry\r\n"
-            "set /a TRIES+=1\r\n"
-            'if exist "%APP%.bak" rmdir /S /Q "%APP%.bak" >nul 2>nul\r\n'
-            'move "%APP%" "%APP%.bak" >nul 2>nul\r\n'
-            "if errorlevel 1 goto wait\r\n"
-            'move "%NEW%" "%APP%" >nul 2>nul\r\n'
-            "if errorlevel 1 goto restore\r\n"
-            'start "" "%APP%\\RobloxAccountManager.exe"\r\n'
-            "goto cleanup\r\n"
-            ":restore\r\n"
-            'move "%APP%.bak" "%APP%" >nul 2>nul\r\n'
-            "goto cleanup\r\n"
-            ":wait\r\n"
-            "if %TRIES% GEQ 90 goto cleanup\r\n"
-            "ping -n 2 127.0.0.1 >nul\r\n"
-            "goto retry\r\n"
-            ":cleanup\r\n"
-            'rmdir /S /Q "%UPD%\\new" >nul 2>nul\r\n'
+            f'set "SETUP={setup}"\r\n'
+            f'set "APP={exe}"\r\n'
+            "ping -n 4 127.0.0.1 >nul\r\n"
+            '"%SETUP%" /VERYSILENT /SUPPRESSMSGBOX /NORESTART /CLOSEAPPLICATIONS\r\n'
+            'start "" "%APP%"\r\n'
+            'del /Q "%SETUP%" >nul 2>nul\r\n'
             'del /Q "%~f0" >nul 2>nul\r\n')
 
 
-def install(new_folder: str):
-    """Startet das Hilfsskript unsichtbar. Das aufrufende Programm muss sich danach sofort beenden."""
+def install(setup_path: str):
+    """Startet den Installer still in einem Hilfsskript. Das Programm muss sich danach sofort beenden."""
     if not supported():
         raise UpdateError("Automatisches Update geht nur mit dem Programm unter Windows")
-    if not os.path.isfile(os.path.join(new_folder, EXE_NAME)):
-        raise UpdateError("Update-Dateien fehlen")
-    app = app_dir()
+    if not os.path.isfile(setup_path):
+        raise UpdateError("Installer fehlt")
+    exe = app_exe()
     script = os.path.join(UPDATE_DIR, "apply_update.bat")
     with open(script, "w", encoding="utf-8", newline="") as f:
-        f.write(batch_script(app, os.path.abspath(new_folder), os.path.abspath(UPDATE_DIR)))
+        f.write(batch_script(os.path.abspath(setup_path), exe))
     subprocess.Popen(["cmd", "/c", script], creationflags=CREATE_NO_WINDOW, close_fds=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def cleanup():
-    """Reste entfernen: alter Programmordner (.bak) nach einem Update, abgebrochene Downloads, altes Entpack-Verzeichnis."""
-    if supported():
-        try:
-            app = app_dir()
-        except UpdateError:
-            app = None
-        if app and os.path.isdir(app + ".bak"):
-            shutil.rmtree(app + ".bak", ignore_errors=True)
+    """Abgebrochene Downloads entfernen."""
     if os.path.isdir(UPDATE_DIR):
         for name in os.listdir(UPDATE_DIR):
             if name.endswith(".part"):
                 _rm(os.path.join(UPDATE_DIR, name))
-        shutil.rmtree(_new_dir(), ignore_errors=True)

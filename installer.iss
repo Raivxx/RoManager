@@ -13,8 +13,10 @@ AppVerName={#MyAppName} {#MyAppVersion}
 DefaultDirName={autopf}\RobloxAccountManager
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+CloseApplications=yes
+RestartApplications=no
 OutputDir=dist
-OutputBaseFilename=RobloxAccountManager-Setup
+OutputBaseFilename=RobloxAccountManager
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -30,7 +32,7 @@ Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 Name: "desktopicon"; Description: "Desktop-Verknüpfung erstellen"; GroupDescription: "Zusätzliche Symbole:"
 
 [Files]
-Source: "dist\RobloxAccountManager\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\app\RobloxAccountManager\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\RobloxAccountManager.exe"

@@ -1,28 +1,16 @@
-import hashlib, io, os, sys, tempfile, unittest, zipfile
+import hashlib, os, sys, tempfile, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ram import updater  # noqa: E402
 
-
-def make_zip(members):
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, data in members.items():
-            z.writestr(name, data)
-    return buf.getvalue()
-
-
-GOOD = {
-    "RobloxAccountManager/RobloxAccountManager.exe": b"MZ" + b"\0" * 1000,
-    "RobloxAccountManager/_internal/python312.dll": b"dll",
-}
+HASH = "ab" * 32
 
 
 class Fake:
-    def __init__(self, body, url="https://github.com/x", headers=None):
+    def __init__(self, body, url="https://github.com/x"):
         self._b, self._pos, self._url = body, 0, url
-        self.headers = headers or {"Content-Length": str(len(body))}
+        self.headers = {"Content-Length": str(len(body))}
 
     def read(self, n=-1):
         if n is None or n < 0:
@@ -53,6 +41,16 @@ class Versions(unittest.TestCase):
         self.assertFalse(updater.is_newer("kaputt", "2.3.0"))
 
 
+class Hashes(unittest.TestCase):
+    def test_parse_from_notes(self):
+        self.assertEqual(updater.parse_setup_hash("SHA256 (Setup): " + HASH.upper()), HASH)
+        self.assertEqual(updater.parse_setup_hash("Hinweis\nSHA256 (RobloxAccountManager-Setup.exe): " + HASH), HASH)
+
+    def test_missing_or_broken(self):
+        self.assertEqual(updater.parse_setup_hash("keine Angabe"), "")
+        self.assertEqual(updater.parse_setup_hash("SHA256: zukurz"), "")
+
+
 class Hosts(unittest.TestCase):
     def test_allowlist(self):
         self.assertTrue(updater.host_ok("https://api.github.com/repos/a/b/releases/latest"))
@@ -63,15 +61,13 @@ class Hosts(unittest.TestCase):
 
 class Script(unittest.TestCase):
     def test_batch_contents(self):
-        s = updater.batch_script(r"C:\Apps\RobloxAccountManager", r"C:\u\new\RobloxAccountManager", r"C:\u")
-        self.assertIn('move "%APP%" "%APP%.bak"', s)
-        self.assertIn('move "%NEW%" "%APP%"', s)
-        self.assertIn('start "" "%APP%\\RobloxAccountManager.exe"', s)
-        self.assertIn("restore", s)
-        self.assertIn("GEQ 90", s)
+        s = updater.batch_script(r"C:\u\RobloxAccountManager-Setup.exe", r"C:\Programs\RobloxAccountManager\RobloxAccountManager.exe")
+        self.assertIn("/VERYSILENT", s)
+        self.assertIn("/NORESTART", s)
+        self.assertIn('start "" "%APP%"', s)
 
     def test_batch_has_no_pipes_or_extra_windows(self):
-        s = updater.batch_script(r"C:\a\RobloxAccountManager", r"C:\a\new", r"C:\a").lower()
+        s = updater.batch_script(r"C:\u\setup.exe", r"C:\p\RobloxAccountManager\RobloxAccountManager.exe").lower()
         self.assertNotIn("tasklist", s)
         self.assertNotIn("find", s)
         self.assertNotIn("|", s)
@@ -81,60 +77,12 @@ class Script(unittest.TestCase):
 
 
 class Paths(unittest.TestCase):
-    def test_app_dir_requires_folder_name(self):
+    def test_exe_must_be_in_folder_named_program(self):
         with mock.patch.object(sys, "executable", "/tmp/Downloads/RobloxAccountManager.exe"):
             with self.assertRaises(updater.UpdateError):
-                updater.app_dir()
+                updater.app_exe()
         with mock.patch.object(sys, "executable", "/tmp/RobloxAccountManager/RobloxAccountManager.exe"):
-            self.assertEqual(updater.app_dir(), "/tmp/RobloxAccountManager")
-
-
-class ZipCheck(unittest.TestCase):
-    def test_good_names(self):
-        updater.check_zip_members(list(GOOD))
-        updater.check_zip_members(["RobloxAccountManager/"])
-
-    def test_unsafe_names_rejected(self):
-        for bad in (["../evil.txt"], ["/abs/x"], ["C:/x"], ["RobloxAccountManager/../../x"], ["Other/x.exe"], []):
-            with self.assertRaises(updater.UpdateError, msg=str(bad)):
-                updater.check_zip_members(bad)
-
-
-class Extract(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self._old = updater.UPDATE_DIR
-        updater.UPDATE_DIR = os.path.join(self.tmp, "update")
-        os.makedirs(updater.UPDATE_DIR)
-
-    def tearDown(self):
-        updater.UPDATE_DIR = self._old
-
-    def _zip(self, members):
-        path = os.path.join(self.tmp, "p.zip")
-        with open(path, "wb") as f:
-            f.write(make_zip(members))
-        return path
-
-    def test_ok(self):
-        folder = updater.extract(self._zip(GOOD))
-        self.assertTrue(os.path.isfile(os.path.join(folder, "RobloxAccountManager.exe")))
-
-    def test_zip_slip_rejected_and_nothing_written_outside(self):
-        with self.assertRaises(updater.UpdateError):
-            updater.extract(self._zip({"RobloxAccountManager/../../evil.txt": b"x"}))
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, "evil.txt")))
-
-    def test_missing_exe_rejected(self):
-        with self.assertRaises(updater.UpdateError):
-            updater.extract(self._zip({"RobloxAccountManager/readme.txt": b"x"}))
-
-    def test_broken_zip_rejected(self):
-        p = os.path.join(self.tmp, "kaputt.zip")
-        with open(p, "wb") as f:
-            f.write(b"PK-kaputt")
-        with self.assertRaises(updater.UpdateError):
-            updater.extract(p)
+            self.assertEqual(updater.app_exe(), "/tmp/RobloxAccountManager/RobloxAccountManager.exe")
 
 
 class Download(unittest.TestCase):
@@ -146,59 +94,54 @@ class Download(unittest.TestCase):
     def tearDown(self):
         updater.UPDATE_DIR = self._old
 
-    def _rel(self):
-        return {"tag": "v99.0.0", "version": "99.0.0", "zip": "https://github.com/a/zip", "hash": "https://github.com/a/sha"}
+    def _rel(self, h):
+        return {"tag": "v99.0.0", "version": "99.0.0", "setup": "https://github.com/a/setup", "hash": h}
 
-    def _serve(self, body, sha_text):
-        def fake_open(url, timeout=15):
-            return Fake(sha_text.encode() if url.endswith("sha") else body)
-        return mock.patch.object(updater, "_open", side_effect=fake_open)
-
-    def _big_good_zip(self):
-        # Mindestgroesse 5 MB: nicht komprimierbare Daten
-        return make_zip({"RobloxAccountManager/RobloxAccountManager.exe": b"MZ" + os.urandom(6 * 1024 * 1024)})
+    def _serve(self, body):
+        return mock.patch.object(updater, "_open", side_effect=lambda url, timeout=15: Fake(body))
 
     def test_ok(self):
-        body = self._big_good_zip()
-        with self._serve(body, hashlib.sha256(body).hexdigest() + "  x\n"):
-            folder = updater.download(self._rel())
-        self.assertTrue(os.path.isfile(os.path.join(folder, "RobloxAccountManager.exe")))
+        body = b"MZ" + os.urandom(3 * 1024 * 1024)
+        with self._serve(body):
+            path = updater.download(self._rel(hashlib.sha256(body).hexdigest()))
+        self.assertTrue(os.path.isfile(path))
+        self.assertEqual(os.path.basename(path), updater.SETUP_NAME)
 
     def test_wrong_hash_rejected_and_cleaned(self):
-        body = self._big_good_zip()
-        with self._serve(body, "0" * 64 + "  x\n"):
+        body = b"MZ" + os.urandom(3 * 1024 * 1024)
+        with self._serve(body):
             with self.assertRaises(updater.UpdateError):
-                updater.download(self._rel())
+                updater.download(self._rel("0" * 64))
         self.assertEqual([f for f in os.listdir(updater.UPDATE_DIR) if f.endswith(".part")], [])
 
-    def test_bad_hash_file_rejected(self):
-        with self._serve(b"x", "kein hash"):
+    def test_missing_hash_rejected(self):
+        with self._serve(b"MZ" + os.urandom(3 * 1024 * 1024)):
             with self.assertRaises(updater.UpdateError):
-                updater.download(self._rel())
+                updater.download(self._rel(""))
 
-    def test_not_a_zip_rejected(self):
-        body = b"<html>" + os.urandom(6 * 1024 * 1024)
-        with self._serve(body, hashlib.sha256(body).hexdigest() + "  x\n"):
+    def test_not_a_program_rejected(self):
+        body = b"<html>" + os.urandom(3 * 1024 * 1024)
+        with self._serve(body):
             with self.assertRaises(updater.UpdateError):
-                updater.download(self._rel())
+                updater.download(self._rel(hashlib.sha256(body).hexdigest()))
 
     def test_install_refused_outside_frozen(self):
         with self.assertRaises(updater.UpdateError):
-            updater.install(os.path.join(self.tmp, "x"))
+            updater.install(os.path.join(self.tmp, "x.exe"))
 
 
 class Check(unittest.TestCase):
     def test_newer_release(self):
-        rel = {"tag": "v99.0.0", "version": "99.0.0", "zip": "https://github.com/a", "hash": "https://github.com/b", "notes": ""}
+        rel = {"tag": "v99.0.0", "version": "99.0.0", "setup": "https://github.com/a", "hash": HASH, "notes": ""}
         with mock.patch.object(updater, "latest_release", return_value=rel):
             self.assertEqual(updater.check()["version"], "99.0.0")
 
     def test_current_release(self):
-        with mock.patch.object(updater, "latest_release", return_value={"tag": "v0.0.1", "version": "0.0.1", "zip": "x", "hash": "y"}):
+        with mock.patch.object(updater, "latest_release", return_value={"tag": "v0.0.1", "version": "0.0.1", "setup": "x", "hash": HASH}):
             self.assertIsNone(updater.check())
 
-    def test_newer_without_assets_refused(self):
-        with mock.patch.object(updater, "latest_release", return_value={"tag": "v99.0.0", "version": "99.0.0", "zip": None, "hash": None}):
+    def test_newer_without_installer_refused(self):
+        with mock.patch.object(updater, "latest_release", return_value={"tag": "v99.0.0", "version": "99.0.0", "setup": None, "hash": HASH}):
             with self.assertRaises(updater.UpdateError):
                 updater.check()
 

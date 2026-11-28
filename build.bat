@@ -1,7 +1,7 @@
 @echo off
 setlocal
 title RobloxAccountManager.exe bauen
-REM Baut dist\RobloxAccountManager\RobloxAccountManager.exe. Fehlt Python, wird es automatisch per winget installiert
+REM Baut dist\RobloxAccountManager.exe. Fehlt Python, wird es automatisch per winget installiert
 REM (nur zum BAUEN noetig - die fertige EXE laeuft ohne Python).
 
 set "PY="
@@ -19,10 +19,10 @@ echo Installiere Bau-Werkzeuge...
 %PY% -m pip install --upgrade pip >nul
 %PY% -m pip install -r requirements.txt || goto :err
 echo Baue EXE (dauert 1-2 Minuten)...
-%PY% -m PyInstaller --noconsole --onedir --clean --name RobloxAccountManager --hidden-import websocket main.py || goto :err
+%PY% -m PyInstaller --noconsole --onefile --clean --name RobloxAccountManager --hidden-import websocket main.py || goto :err
 echo.
 echo ===============================================
-echo  FERTIG: dist\RobloxAccountManager\RobloxAccountManager.exe
+echo  FERTIG: dist\RobloxAccountManager.exe
 echo  Diese eine Datei laeuft ohne Python.
 echo ===============================================
 explorer dist
