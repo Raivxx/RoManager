@@ -18,7 +18,7 @@ WEG 3 - Export-Skript (nur dein PC, dein Windows-Benutzer)
   1) Python 3 installieren (python.org, Haken "Add to PATH").
   2) In diesem tools-Ordner eine Eingabeaufforderung oeffnen.
   3) Ausfuehren:  python exopanda_export.py
-     (oder mit Pfad:  python exopanda_export.py "C:\Users\Lukas\AppData\Local\ExoPanda\Multi\accounts")
+     (oder mit Pfad:  python exopanda_export.py "C:\Users\DEIN_NAME\AppData\Local\ExoPanda\Multi\accounts")
   4) Kennst du die Zusatzkennung:  set EXO_ENTROPY=DeinWert   und Skript erneut starten.
   5) Es entsteht exported_cookies.txt -> im Manager importieren -> Datei danach LOESCHEN.
 
