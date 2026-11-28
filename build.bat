@@ -19,7 +19,7 @@ echo Installiere Bau-Werkzeuge...
 %PY% -m pip install --upgrade pip >nul
 %PY% -m pip install -r requirements.txt || goto :err
 echo Baue EXE (dauert 1-2 Minuten)...
-%PY% -m PyInstaller --noconsole --onefile --clean --name RobloxAccountManager --hidden-import websocket main.py || goto :err
+%PY% -m PyInstaller --noconsole --onefile --clean --name RobloxAccountManager --icon assets/app.ico --add-data "assets/app.ico;assets" --hidden-import websocket main.py || goto :err
 echo.
 echo ===============================================
 echo  FERTIG: dist\RobloxAccountManager.exe

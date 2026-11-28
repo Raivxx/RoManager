@@ -25,6 +25,12 @@ Geht die EXE sofort wieder zu bzw. bleibt ein schwarzes Fenster offen: `build-de
 
 Dieses Projekt basiert auf [niccsprojects/Roblox-Account-Manager](https://github.com/niccsprojects/Roblox-Account-Manager), das unter GPL-3.0 steht. Auch diese Version steht unter GPL-3.0. Der Quellcode ist öffentlich, die Lizenzdatei `LICENSE` gehört ins Repo.
 
+## Neu in 2.8: Design, Icon und Ersteinrichtung
+
+- Neues Icon für die App (Fenster, Taskleiste, Installer, Startmenü).
+- Beim allerersten Start wählst du, wie die Daten geschützt werden: Standard (Windows-Konto) oder eigenes Passwort (AES, mind. 8 Zeichen).
+- Überarbeitetes Erscheinungsbild im dunklen Design.
+
 ## Setup-Installer (ab 2.6)
 
 Im Release liegt neben der EXE auch `RobloxAccountManager-Setup.exe`. Der Installer fragt den Ordner und optional eine Desktop-Verknüpfung ab. Er richtet das Startmenü ein und deinstalliert sauber. Accounts und Einstellungen in `%APPDATA%\RobloxAccountManager` bleiben beim Deinstallieren erhalten.

@@ -17,6 +17,7 @@ CloseApplications=yes
 RestartApplications=no
 OutputDir=dist
 OutputBaseFilename=RobloxAccountManager
+SetupIconFile=assets\app.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

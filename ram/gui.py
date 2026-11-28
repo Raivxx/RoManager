@@ -11,6 +11,8 @@ from .pages import GamesPage, HistoryPage, ServersPage, ToolsPage
 from .settingspage import SettingsPage
 from .storage import Store, StorageError
 from .theme import FONT, FONT_B, FONT_BIG, FONT_S, FONT_T, OK, P, RButton, Toast, apply_ttk, init_fonts, set_theme
+from .firstrun import ask_setup
+from .resources import resource_path
 from .widgets import card
 
 NAV = (("accounts", "", "Accounts", AccountsPage), ("games", "", "Spiele", GamesPage),
@@ -53,6 +55,10 @@ class App(tk.Tk):
         init_fonts(s.get("font_scale", 1.0))
         set_theme(s["theme"], s["accent"])
         self.title(f"Roblox Account Manager {__version__}")
+        try:
+            self.iconbitmap(resource_path("assets", "app.ico"))
+        except tk.TclError:
+            pass
         self.geometry(s.get("geometry") or "1320x820")
         self.minsize(1100, 680)
         self.status = tk.StringVar(value="Bereit")
@@ -488,6 +494,14 @@ def run():
     root = tk.Tk()
     root.withdraw()
     pw = None
+    if not os.path.exists(store.settings_file) and not os.path.exists(store.data_file):
+        # Allererster Start: Schutz waehlen (Standard oder eigenes Passwort)
+        init_fonts(store.settings.get("font_scale", 1.0))
+        set_theme(store.settings["theme"], store.settings["accent"])
+        pw = ask_setup(root)
+        store.password = pw
+        store.settings["use_password"] = bool(pw)
+        store.save_settings()
     while True:
         try:
             if store.needs_password() and pw is None:
