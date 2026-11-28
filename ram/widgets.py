@@ -64,8 +64,10 @@ class Avatar(tk.Canvas):
         if self._img is not None:
             self.create_image(s // 2, s // 2, image=self._img)
         elif self.name == "?":
-            self.create_oval(2, 2, s - 2, s - 2, fill=P["card2"], outline=P["line"])
-            self.create_text(s // 2, s // 2, text="?", fill=P["muted"], font=("Segoe UI", max(12, s // 3), "bold"))
+            self.create_oval(s * .38, s * .16, s * .62, s * .40, outline=P["muted"], width=2)
+            self.create_line(s * .22, s * .82, s * .25, s * .66, s * .36, s * .55,
+                             s * .50, s * .51, s * .64, s * .55, s * .75, s * .66,
+                             s * .78, s * .82, fill=P["muted"], width=2, smooth=True)
         else:
             self.create_oval(2, 2, s - 2, s - 2, fill=color_for(self.name), outline="")
             self.create_text(s // 2, s // 2, text=self.name[:1].upper(), fill="#ffffff", font=("Segoe UI", max(10, s // 3), "bold"))

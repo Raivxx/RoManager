@@ -4,15 +4,15 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 THEMES = {
-    # Near-black surfaces and a crisp cyan accent follow the supplied reference video.
-    "Dunkel": dict(bg="#090c11", side="#0b0e13", card="#10151c", card2="#141a22", line="#202731", text="#edf1f5", muted="#87919e", dim="#606b78"),
+    # The default theme follows the near-black Roblox Manager UI in the reference video.
+    "Dunkel": dict(bg="#070709", side="#08090b", card="#0b0c0f", card2="#141518", line="#292a2e", text="#dedee2", muted="#777980", dim="#5e6068"),
     "Mitternacht": dict(bg="#080a14", side="#0c0f1e", card="#121631", card2="#1b2145", line="#283064", text="#e6e9ff", muted="#8389b9"),
     "Wald": dict(bg="#0a100d", side="#0e1612", card="#14201a", card2="#1d2d24", line="#294236", text="#e3efe8", muted="#86a393"),
     "Rose": dict(bg="#120d14", side="#160f1b", card="#1f1625", card2="#2b2034", line="#3d2e48", text="#f3e9f7", muted="#a690b5"),
     "Hell": dict(bg="#eef1f7", side="#ffffff", card="#ffffff", card2="#f1f4f9", line="#dde2ea", text="#151923", muted="#667085"),
 }
-ACCENTS = {"Türkis": "#48d6bd", "Blau": "#18b9d5", "Violett": "#7c6cff", "Grün": "#34c77b", "Pink": "#ff5c9a",
-           "Orange": "#ff9248", "Türkis": "#2cc4c4", "Rot": "#ef5350"}
+ACCENTS = {"Türkis": "#20b9d2", "Blau": "#4c8dff", "Violett": "#7c6cff", "Grün": "#34c77b", "Pink": "#ff5c9a",
+           "Orange": "#ff9248", "Rot": "#ef5350"}
 OK, BAD, WARN = "#34c77b", "#ef5350", "#f0a030"
 
 # Benannte Tk-Schriften: lassen sich zur Laufzeit skalieren, ohne Widgets neu zu erzeugen.
@@ -102,7 +102,7 @@ def apply_ttk(root: tk.Tk):
     root.option_add("*TCombobox*Listbox.foreground", p["text"])
     root.option_add("*TCombobox*Listbox.selectBackground", p["accent"])
     st.configure("TCheckbutton", background=p["card"], foreground=p["text"])
-    st.configure("Treeview", background=p["bg"], fieldbackground=p["bg"], foreground=p["text"], rowheight=38, borderwidth=0)
+    st.configure("Treeview", background=p["bg"], fieldbackground=p["bg"], foreground=p["text"], rowheight=34, borderwidth=0)
     st.map("Treeview", background=[("selected", p["accent_d"])], foreground=[("selected", p["text"])])
     st.configure("Treeview.Heading", background=p["bg"], foreground=p["muted"], font=FONT_S, relief="flat", padding=(10, 9))
     st.configure("Vertical.TScrollbar", background=p["card2"], arrowcolor=p["muted"], troughcolor=p["bg"], borderwidth=0)

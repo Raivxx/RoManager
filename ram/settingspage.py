@@ -71,7 +71,7 @@ def _opts(extra):
 
 
 class SettingsPage(Page):
-    title, subtitle = "Einstellungen", "Verhalten, Aussehen, Sicherheit und Netzwerk"
+    title, subtitle = "Einstellungen", ""
 
     def __init__(self, app, parent):
         super().__init__(app, parent)
@@ -99,10 +99,16 @@ class SettingsPage(Page):
         body.pack(fill="both", expand=True, padx=18, pady=(0, 12))
         nav = ttk.Frame(body)
         nav.pack(side="top", fill="x")
+        for col in range(4):
+            nav.grid_columnconfigure(col, weight=1, uniform="settings-tabs")
         self.cat_btns = {}
-        for title, icon, _items in SCHEMA:
-            b = RButton(nav, title, lambda t=title: self.show_cat(t), "chip", bg=P["bg"], padx=11, pady=7)
-            b.pack(side="left", padx=(0, 5), pady=(0, 8))
+        icons = {"Allgemein": "⚙", "AFK-Modus": "◷", "Darstellung": "◐", "Sicherheit": "▣",
+                 "Netzwerk": "⌁", "Backup & Daten": "▤", "Protokoll": "≡"}
+        for i, (title, _icon, _items) in enumerate(SCHEMA):
+            r, c = divmod(i, 4)
+            b = RButton(nav, f"{icons[title]}  {title}", lambda t=title: self.show_cat(t), "chip",
+                        bg=P["bg"], padx=5, pady=7, width=148)
+            b.grid(row=r, column=c, sticky="ew", padx=(0, 5), pady=(0, 7))
             self.cat_btns[title] = b
         self.content = tk.Frame(body, bg=P["bg"])
         self.content.pack(side="top", fill="both", expand=True)
@@ -239,3 +245,4 @@ class SettingsPage(Page):
         self.app.store.save()
         self.app.apply_settings(old)
         self.app.toast_msg("Einstellungen gespeichert", "ok")
+        self.app.close_settings()

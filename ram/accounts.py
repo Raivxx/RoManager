@@ -33,14 +33,18 @@ class AccountsPage(Page):
         self._build_stats()
         self._build_toolbar()
         body = tk.Frame(self, bg=P["line"])
-        body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        body.pack(fill="both", expand=True, padx=1, pady=(0, 1))
         body.grid_rowconfigure(0, weight=1)
-        body.grid_columnconfigure(0, weight=1)
+        body.grid_columnconfigure(0, weight=1, minsize=0)
         self._build_list(body)
-        tk.Frame(body, bg=P["line"], width=1).grid(row=0, column=1, sticky="ns")
-        side = tk.Frame(body, width=318, bg=P["bg"])
+        self.divider = tk.Frame(body, bg=P["line"], width=1)
+        self.divider.grid(row=0, column=1, sticky="ns")
+        side = tk.Frame(body, width=292, bg=P["bg"])
         side.grid(row=0, column=2, sticky="nsew", padx=(1, 0))
         side.grid_propagate(False)
+        body.grid_columnconfigure(2, weight=0, minsize=292)
+        self.body, self.detail_side = body, side
+        self.details_visible = True
         self._build_details(side)
         self._build_launch(side)
         self._search_hint = "Konten filtern…"
@@ -53,7 +57,7 @@ class AccountsPage(Page):
     def _build_list(self, parent):
         box = ttk.Frame(parent)
         box.grid(row=0, column=0, sticky="nsew")
-        self.tree = ttk.Treeview(box, columns=[c[0] for c in COLUMNS], show="headings", selectmode="extended")
+        self.tree = ttk.Treeview(box, columns=[c[0] for c in COLUMNS], show="", selectmode="extended")
         for cid, text, width, anchor in COLUMNS:
             self.tree.heading(cid, text=text, anchor="w" if anchor == "w" else "e")
             self.tree.column(cid, width=width, minwidth=60, anchor="w" if anchor == "w" else "e",
@@ -67,41 +71,36 @@ class AccountsPage(Page):
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_details())
         self.tree.bind("<Double-1>", self._on_dbl)
         self.tree.bind("<Button-3>", self._on_rclick)
-        self.empty = ttk.Label(box, text="Noch keine Konten\nKlicke auf Hinzufügen oder ziehe ein Cookie hier hinein.",
-                               style="BgMuted.TLabel", justify="center")
+        self.empty = tk.Frame(box, bg=P["bg"])
+        glyph = tk.Canvas(self.empty, width=56, height=56, bg=P["bg"], highlightthickness=0)
+        glyph.pack(pady=(0, 15))
+        from .theme import round_rect
+        round_rect(glyph, 2, 2, 54, 54, 12, fill=P["card"], outline=P["line"], width=1)
+        glyph.create_oval(23, 13, 33, 23, outline=P["muted"], width=2)
+        glyph.create_line(17, 42, 19, 34, 24, 30, 32, 30, 37, 34, 39, 42,
+                          fill=P["muted"], width=2, smooth=True)
+        self.empty_title = tk.Label(self.empty, text="Noch keine Konten", bg=P["bg"], fg=P["text"],
+                                    font=FONT_H2)
+        self.empty_title.pack()
+        hint = tk.Frame(self.empty, bg=P["bg"])
+        hint.pack(pady=(6, 0))
+        self.empty_hint_prefix = tk.Label(hint, text="Klicke auf", bg=P["bg"], fg=P["muted"], font=FONT_S)
+        self.empty_hint_prefix.pack(side="left")
+        self.empty_link = tk.Label(hint, text="Hinzufügen", bg=P["bg"], fg=P["accent"], font=FONT_B, cursor="hand2")
+        self.empty_link.pack(side="left", padx=4)
+        self.empty_link.bind("<Button-1>", lambda _e: self.add_menu())
+        self.empty_hint_tail = tk.Label(hint, text="oder ziehe hier ein Cookie hinein", bg=P["bg"],
+                                        fg=P["muted"], font=FONT_S)
+        self.empty_hint_tail.pack(side="left")
 
     # ---------------- Aufbau ----------------
     def _build_header(self):
-        top = tk.Frame(self, bg=P["bg"])
-        top.pack(fill="x", padx=24, pady=(22, 18))
-        left = tk.Frame(top, bg=P["bg"])
-        left.pack(side="left")
-        tk.Label(left, text="DEIN ACCOUNT HUB", bg=P["bg"], fg=P["muted"], font=FONT_S).pack(anchor="w")
-        title = tk.Frame(left, bg=P["bg"])
-        title.pack(anchor="w", pady=(4, 0))
-        tk.Label(title, text="Konten", bg=P["bg"], fg=P["text"], font=FONT_T).pack(side="left")
-        self.count_lbl = tk.Label(title, text="00", bg=P["bg"], fg=P["dim"], font=FONT_S)
-        self.count_lbl.pack(side="left", padx=(8, 0), pady=(8, 0))
-        tk.Label(left, text="Alle Profile an einem Ort. Schnell finden, verwalten und ins Spiel starten.",
-                 bg=P["bg"], fg=P["muted"], font=FONT_S).pack(anchor="w", pady=(4, 0))
-        right = tk.Frame(top, bg=P["bg"])
-        right.pack(side="right", anchor="s")
-        RButton(right, "Alle starten", lambda: self.app.start_all(), "ghost").pack(side="left", padx=(0, 8))
-        self.add_btn = RButton(right, "+ Konto hinzufügen", self.add_menu, "primary")
-        self.add_btn.pack(side="left")
+        # The video uses a compact toolbar without a large heading or summary cards.
+        self.count_lbl = tk.Label(self, text="00", bg=P["bg"], fg=P["dim"], font=FONT_S)
 
     def _build_stats(self):
-        row = tk.Frame(self, bg=P["bg"])
-        row.pack(fill="x", padx=24, pady=(0, 18))
-        self.stat_vars = {}
-        keys = (("total", "GESAMT"), ("ok", "GÜLTIG"), ("ingame", "IM SPIEL"), ("favorites", "FAVORITEN"))
-        for i, (key, label) in enumerate(keys):
-            c = tk.Frame(row, bg=P["card"], highlightthickness=1, highlightbackground=P["line"], padx=16, pady=12)
-            c.pack(side="left", fill="x", expand=True, padx=(0 if i == 0 else 10, 0))
-            tk.Label(c, text=label, bg=P["card"], fg=P["muted"], font=FONT_S).pack(anchor="w")
-            v = tk.StringVar(value="–")
-            self.stat_vars[key] = v
-            tk.Label(c, textvariable=v, bg=P["card"], fg=P["text"], font=FONT_BIG).pack(anchor="w", pady=(4, 0))
+        # Keep the existing variables used by refresh_list, without extra dashboard tiles.
+        self.stat_vars = {key: tk.StringVar(value="0") for key in ("total", "ok", "ingame", "favorites")}
 
     def add_menu(self):
         """Ein Menü für alle Wege, Accounts hinzuzufügen."""
@@ -118,28 +117,47 @@ class AccountsPage(Page):
             m.grab_release()
 
     def _build_toolbar(self):
-        bar = tk.Frame(self, bg=P["bg"])
-        bar.pack(fill="x", padx=24, pady=(0, 10))
-        tk.Label(bar, text="Deine Konten", bg=P["bg"], fg=P["text"], font=FONT_H2).pack(side="left", padx=(0, 14))
+        bar = tk.Frame(self.app.topbar, bg=P["bg"])
+        self.app.account_toolbar = bar
         self.search = tk.StringVar()
         self.search.trace_add("write", lambda *_: self.refresh_list())
-        self.search_entry = ttk.Entry(bar, textvariable=self.search, width=24)
-        self.search_entry.pack(side="left", ipady=2)
+        searchbox = tk.Frame(bar, bg=P["card2"], highlightthickness=1, highlightbackground=P["line"])
+        searchbox.pack(side="left", fill="y", pady=10)
+        tk.Label(searchbox, text="⌕", bg=P["card2"], fg=P["muted"], font=("Segoe UI Symbol", 16),
+                 padx=8).pack(side="left")
+        self.search_entry = ttk.Entry(searchbox, textvariable=self.search, width=23)
+        self.search_entry.pack(side="left", fill="y", ipady=2, padx=(0, 8))
         self.filter = tk.StringVar(value="Alle")
         self.cb = ttk.Combobox(bar, textvariable=self.filter, state="readonly", width=16)
-        self.cb.pack(side="left", padx=(7, 5), ipady=1)
+        self.cb.pack(side="left", padx=(8, 5), pady=10, ipady=1)
         self.cb.bind("<<ComboboxSelected>>", lambda e: self.refresh_list())
-        self.sort = tk.StringVar(value="Gruppe")
+        self.sort = tk.StringVar(value="Name")
         cs = ttk.Combobox(bar, textvariable=self.sort, values=list(SORTS), state="readonly", width=13)
-        cs.pack(side="left", ipady=1)
+        cs.pack(side="left", pady=10, ipady=1)
         cs.bind("<<ComboboxSelected>>", lambda e: self.refresh_list())
-        actions = ttk.Frame(bar)
-        actions.pack(side="right")
-        RButton(bar, "↕", self.flip_sort, "ghost", padx=9, pady=7, width=34).pack(side="left", padx=(5, 0))
-        for text, cmd, kind, width in (("▶ Start", self.join, "primary", 68), ("Prüfen", self.check_selected, "ghost", 58),
-                                       ("Aktiv.", self.refresh_presence, "ghost", 52), ("★", self.toggle_fav, "ghost", 32),
-                                       ("Entf.", self.remove_selected, "danger", 46), ("Alle", self.app.start_all, "ghost", 44)):
-            RButton(actions, text, cmd, kind, padx=6, pady=7, width=width).pack(side="left", padx=(5, 0))
+        controls = tk.Frame(bar, bg=P["bg"])
+        controls.pack(side="right", padx=(7, 4), pady=8)
+        self.select_btn = RButton(controls, "☑", self.select_all, "ghost", bg=P["bg"], padx=7, pady=6, width=32)
+        self.select_btn.pack(side="left", padx=(4, 0))
+        RButton(controls, "↕", self.flip_sort, "ghost", bg=P["bg"], padx=7, pady=6, width=32).pack(side="left", padx=(4, 0))
+        self.split_btn = RButton(controls, "◧", self.toggle_details_panel, "ghost", bg=P["bg"], padx=7, pady=6, width=32, active=True)
+        self.split_btn.pack(side="left", padx=(4, 0))
+        RButton(controls, "◐", lambda: self.app.open_settings("Darstellung"), "ghost", bg=P["bg"], padx=7, pady=6, width=32).pack(side="left", padx=(4, 0))
+        RButton(controls, "↻", self.refresh_presence, "ghost", bg=P["bg"], padx=7, pady=6, width=32).pack(side="left", padx=(4, 0))
+        self.add_btn = RButton(controls, "+ Hinzufügen", self.add_menu, "primary", bg=P["bg"], padx=13, pady=7, width=108)
+        self.add_btn.pack(side="left", padx=(7, 0))
+
+    def toggle_details_panel(self):
+        self.details_visible = not self.details_visible
+        if self.details_visible:
+            self.body.grid_columnconfigure(2, weight=0, minsize=292)
+            self.divider.grid()
+            self.detail_side.grid(row=0, column=2, sticky="nsew", padx=(1, 0))
+        else:
+            self.detail_side.grid_remove()
+            self.divider.grid_remove()
+            self.body.grid_columnconfigure(2, weight=0, minsize=0)
+        self.split_btn.set_active(self.details_visible)
 
     def _clear_search_hint(self):
         if self.search.get() == self._search_hint:
@@ -152,17 +170,17 @@ class AccountsPage(Page):
             self.search_entry.configure(foreground=P["muted"])
 
     def _build_details(self, side):
-        c = card(side)
-        c.pack(fill="both", expand=True)
-        inner = tk.Frame(c, bg=P["card"], padx=18, pady=18)
+        inner = tk.Frame(side, bg=P["bg"], padx=14, pady=18)
         inner.place(relx=0.5, rely=0.5, anchor="center")
-        self.av = Avatar(inner, "?", 52)
+        self.detail_content = inner
+        self.av = Avatar(inner, "?", 56, bg=P["bg"])
         self.av.pack()
-        self.d_name = tk.Label(inner, bg=P["card"], fg=P["text"], font=FONT_H2, text="Wähle ein Konto")
-        self.d_name.pack(pady=(10, 0))
-        self.d_sub = tk.Label(inner, bg=P["card"], fg=P["muted"], font=FONT_S, text="")
+        self.d_name = tk.Label(inner, bg=P["bg"], fg=P["text"], font=FONT_H2, text="Wähle ein Konto")
+        self.d_name.pack(pady=(13, 0))
+        self.d_sub = tk.Label(inner, bg=P["bg"], fg=P["muted"], font=FONT_S, text="")
         self.d_sub.pack()
-        self.d_stats = tk.Label(inner, bg=P["card"], fg=P["text"], font=FONT, justify="left", anchor="w", text="")
+        self.d_stats = tk.Label(inner, bg=P["bg"], fg=P["text"], font=FONT, justify="left", anchor="w",
+                                wraplength=250, text="")
         self.d_stats.pack(fill="x", pady=(10, 0))
 
     def _build_launch(self, side):
@@ -254,10 +272,22 @@ class AccountsPage(Page):
         for iid in keep:
             if self.tree.exists(iid):
                 self.tree.selection_add(iid)
+        self.tree.configure(show="headings" if ordered else "")
         if ordered:
             self.empty.place_forget()
         else:
-            self.empty.place(in_=self.tree, relx=0.5, rely=0.4, anchor="center")
+            if accs:
+                self.empty_title.configure(text="Keine passenden Konten")
+                self.empty_hint_prefix.configure(text="Passe Suche oder Filter an")
+                self.empty_link.pack_forget()
+                self.empty_hint_tail.pack_forget()
+            else:
+                self.empty_title.configure(text="Noch keine Konten")
+                self.empty_hint_prefix.configure(text="Klicke auf")
+                self.empty_link.pack(side="left", padx=4)
+                self.empty_hint_tail.configure(text="oder ziehe hier ein Cookie hinein")
+                self.empty_hint_tail.pack(side="left")
+            self.empty.place(in_=self.tree, relx=0.5, rely=0.5, anchor="center")
         st = logic.account_stats(accs)
         ingame_n = sum(1 for a in accs if (pres.get(a["user_id"]) or {}).get("type") == 2)
         self.count_lbl.configure(text=f"{st['total']:02d}")
@@ -273,11 +303,21 @@ class AccountsPage(Page):
         sel = self.selected()
         if not sel:
             self.launch_card.pack_forget()
+            if self.detail_content.winfo_manager() != "place":
+                self.detail_content.pack_forget()
+                self.detail_content.place(relx=0.5, rely=0.5, anchor="center")
             self.av.set("?")
             self.d_name.configure(text="Wähle ein Konto")
             self.d_sub.configure(text="")
-            self.d_stats.configure(text="Wähle ein Konto in der Liste.\nStrg oder Umschalt wählt mehrere aus.")
+            self.d_sub.pack_forget()
+            self.d_stats.configure(text="")
+            self.d_stats.pack_forget()
             return
+        if self.detail_content.winfo_manager() != "pack":
+            self.detail_content.place_forget()
+            self.detail_content.pack(fill="x", pady=(18, 0))
+        self.d_sub.pack()
+        self.d_stats.pack(fill="x", pady=(10, 0))
         self.launch_card.pack(fill="x", pady=(10, 0))
         if len(sel) > 1:
             self.av.set("+")
