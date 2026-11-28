@@ -1,8 +1,10 @@
 name: Build Web-EXE (Test)
-# Nur manuell starten. Baut die Weboberflaeche als Artefakt zum Testen.
-# Erstellt bewusst KEIN Release und laeuft nicht bei Pushes.
+# Baut die Weboberflaeche als Artefakt zum Testen (bei Push auf webui oder manuell).
+# Erstellt bewusst KEIN Release.
 on:
   workflow_dispatch:
+  push:
+    branches: [webui]
 
 permissions:
   contents: read
