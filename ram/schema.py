@@ -4,6 +4,9 @@ Die Webansicht baut ihre Einstellungsseite aus dieser Liste. Die Tk-Version hat 
 in settingspage.py; Darstellungs-Optionen (Theme, Schrift) gibt es in der Webansicht nicht."""
 from .afk import KEYS, MODES
 
+# Akzentfarben (Namen wie in der Tk-Oberfläche, ram/theme.py). Die Qt-Oberfläche hat dieselben Farben.
+ACCENT_NAMES = ["Türkis", "Blau", "Violett", "Grün", "Pink", "Orange", "Rot"]
+
 # Seiten der Oberfläche, die als Startseite gewählt werden können.
 START_PAGES = [["Konten", "accounts"], ["Spiele", "games"], ["Server", "servers"], ["Verlauf", "history"],
                ["AFK-Modus", "afk"], ["Grafik", "graphics"], ["Werkzeuge", "tools"]]
@@ -22,8 +25,24 @@ _ITEMS = [
         ("launch_jitter", "int", "Zufällige Zusatzpause (Sek.)", "Macht die Starts unregelmäßiger.", (0, 60), False),
         ("keep_history", "bool", "Verlauf speichern", "Merkt sich die letzten 200 Starts.", None, False),
         ("confirm_delete", "bool", "Vor dem Entfernen fragen", "Bestätigung, bevor Accounts gelöscht werden.", None, False),
+        ("notify_expired", "bool", "Warnung bei abgelaufenen Konten", "Meldet sich, wenn eine automatische Prüfung abgelaufene Konten findet.", None, True),
         ("update_check", "bool", "Beim Start nach Updates suchen", "Prüft das GitHub-Repo im Hintergrund.", None, True),
         ("auto_update", "bool", "Updates ohne Rückfrage installieren", "Aus: vorher fragen. Ein Update startet das Programm neu.", None, True),
+    ]),
+    ("Oberfläche", [
+        ("accent", "choice", "Akzentfarbe", "Farbe für Schaltflächen und Hervorhebungen. Wirkt sofort.",
+         [[n, n] for n in ACCENT_NAMES], True),
+    ]),
+    ("Tastenkürzel", [
+        ("key_search", "text", "Schnellsuche", "Zum Beispiel Ctrl+F. Leer = kein Kürzel.", None, True),
+        ("key_new", "text", "Konto hinzufügen", "Zum Beispiel Ctrl+N.", None, True),
+        ("key_check", "text", "Ausgewählte prüfen", "Zum Beispiel F5.", None, True),
+        ("key_launch", "text", "Ausgewählte starten", "Zum Beispiel Return oder Ctrl+R.", None, True),
+    ]),
+    ("Schnellstart", [
+        ("quick_place", "text", "Spiel-ID oder Link", "Das Spiel, das der Schnellstart-Knopf öffnet.", None, True),
+        ("quick_scope", "choice", "Welche Accounts", "Mit welchen Accounts der Schnellstart startet.",
+         [["Nur Favoriten", "favorites"], ["Alle gültigen", "valid"]], True),
     ]),
     ("AFK-Modus", [
         ("afk_autostart", "bool", "Beim Start aktivieren", "Der AFK-Modus läuft sofort nach dem Öffnen des Managers.", None, False),

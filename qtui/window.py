@@ -1,4 +1,5 @@
 """Hauptfenster der Qt-Oberfläche: Seitenleiste, Kopfzeile, Sperrbildschirm und der gemeinsame Startablauf."""
+import re
 import time
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
@@ -10,7 +11,7 @@ from ram import __version__
 
 from . import common
 from .common import button, caption, confirm, fade_in, wait_job
-from .theme import STYLE
+from .theme import build_style
 
 NAV = [
     ("accounts", "Konten"), ("games", "Spiele"), ("servers", "Server"), ("history", "Verlauf"),
@@ -136,10 +137,12 @@ class MainWindow(QMainWindow):
         for i, name in enumerate(VIEWS, start=1):
             sc = QShortcut(QKeySequence(f"Ctrl+{i}"), self)
             sc.activated.connect(lambda n=name: self.goto(n))
-        find = QShortcut(QKeySequence("Ctrl+F"), self)
-        find.activated.connect(self.focus_search)
-        new = QShortcut(QKeySequence("Ctrl+N"), self)
-        new.activated.connect(self.accounts.add_account)
+        self._shortcuts = []
+        self.bind_shortcuts()
+        self._seen_report = (bridge.check_report or {}).get("seq", 0)
+        self.report_timer = QTimer(self)
+        self.report_timer.timeout.connect(self._check_report_tick)
+        self.report_timer.start(2000)
 
         if locked:
             self.show_lock(load_error)
@@ -221,6 +224,9 @@ class MainWindow(QMainWindow):
         self.search.setFixedWidth(260)
         self.search.textChanged.connect(lambda _t: self.accounts.refresh())
         th.addWidget(self.search)
+        quick = button("Schnellstart", "primary")
+        quick.clicked.connect(self.quick_start)
+        th.addWidget(quick)
         lock = button("Sperren")
         lock.clicked.connect(self.lock_now)
         th.addWidget(lock)
@@ -337,6 +343,53 @@ class MainWindow(QMainWindow):
     def pick_paths(self, mode, types=()):
         """Mehrere Pfade (leere Liste bei Abbruch)."""
         return self.dialog("open", types, "", True)
+
+    # ---------- Einstellungen, Schnellstart, Prüfergebnis ----------
+    def bind_shortcuts(self):
+        s = self.bridge.store.settings
+        for sc in self._shortcuts:
+            sc.setEnabled(False)
+            sc.deleteLater()
+        self._shortcuts = []
+        for key, fn in ((s.get("key_search"), self.focus_search), (s.get("key_new"), self.accounts.add_account)):
+            seq = QKeySequence(key or "")
+            if seq.isEmpty():
+                continue
+            sc = QShortcut(seq, self)
+            sc.activated.connect(fn)
+            self._shortcuts.append(sc)
+        self.accounts.bind_keys()
+
+    def settings_changed(self):
+        """Nach dem Speichern der Einstellungen: Akzentfarbe und Tastenkürzel gleich übernehmen."""
+        apply_style(QApplication.instance(), self.bridge.store.settings.get("accent", "Türkis"))
+        self.bind_shortcuts()
+
+    def quick_start(self):
+        s = self.bridge.store.settings
+        place = _place_id(s.get("quick_place"))
+        if not place:
+            self.toast("Lege zuerst unter Einstellungen → Schnellstart ein Spiel fest", "warn", 6000)
+            return self.goto("settings")
+        pool = [a for a in self.bridge.store.accounts if a.get("status") == "ok"]
+        if s.get("quick_scope") == "favorites":
+            pool = [a for a in pool if a.get("favorite")]
+        uids = [a["user_id"] for a in pool]
+        if not uids:
+            return self.toast("Keine passenden gültigen Accounts für den Schnellstart", "warn", 6000)
+        self.start_accounts(uids, place)
+
+    def _check_report_tick(self):
+        rep = self.bridge.check_report or {}
+        seq = rep.get("seq", 0)
+        if seq == self._seen_report:
+            return
+        self._seen_report = seq
+        self.refresh()
+        expired = rep.get("expired") or []
+        if rep.get("auto") and expired and self.bridge.store.settings.get("notify_expired", True):
+            names = ", ".join(expired[:3]) + (" …" if len(expired) > 3 else "")
+            self.toast(f"{len(expired)} Konto/Konten abgelaufen: {names}", "warn", 8000)
 
     # ---------- Updates ----------
     def _auto_check_updates(self):
@@ -460,6 +513,12 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
-def apply_style(app):
+def apply_style(app, accent="Türkis"):
     app.setStyle("Fusion")
-    app.setStyleSheet(STYLE)
+    app.setStyleSheet(build_style(accent))
+
+
+def _place_id(text):
+    """Spiel-ID aus einer Zahl oder einem Roblox-Link (…/games/123456/…)."""
+    m = re.search(r"(\d{4,})", text or "")
+    return m.group(1) if m else ""

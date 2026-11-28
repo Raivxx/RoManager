@@ -38,6 +38,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         self._pending_unknown = []
         self._srv = {"place": "", "rows": [], "cursor": None}
         self._last_auto_check = time.time()
+        self.check_report = None        # letztes Prüfergebnis, damit die Oberfläche es melden kann
         self._update_rel = None
         self.load_error = ""            # Fehler beim Entschlüsseln der Daten (wird im Sperrbildschirm gezeigt)
 
@@ -100,7 +101,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         if s.get("afk_autostart") and sys.platform == "win32" and not self.locked:
             self.afk.start(self.afk_cfg())
         if s.get("auto_check") and not self.locked and self.store.accounts:
-            self.check([a["user_id"] for a in self.store.accounts])
+            self.check([a["user_id"] for a in self.store.accounts], auto=True)
         threading.Thread(target=self._ticker, daemon=True).start()
 
     def _ticker(self):
@@ -110,7 +111,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
                 mins = int(self.store.settings.get("check_interval", 0) or 0)
                 if mins > 0 and not self.locked and self.store.accounts and time.time() - self._last_auto_check >= mins * 60:
                     self._last_auto_check = time.time()
-                    self.check([a["user_id"] for a in self.store.accounts])
+                    self.check([a["user_id"] for a in self.store.accounts], auto=True)
             except Exception as ex:  # noqa - der Zähler darf nie stehen bleiben
                 browser.log(f"Zähler: {ex!r}")
 
@@ -300,15 +301,17 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         return {"new": new, "updated": upd, "bad": bad}
 
     # ---------- Prüfen und Aktivität ----------
-    def check(self, uids):
+    def check(self, uids, auto=False):
         accs = self._find(uids)
         if not accs:
             return {"ok": False, "error": "Keine Accounts ausgewählt"}
-        return {"job": self.jobs.start("check", lambda job: self._check_task(accs, job))}
+        return {"job": self.jobs.start("check", lambda job: self._check_task(accs, job, auto))}
 
-    def _check_task(self, accs, job):
+    def _check_task(self, accs, job, auto=False):
         self._check_work(accs, job)
         expired = [a["username"] for a in accs if a.get("status") == "expired"]
+        seq = (self.check_report or {}).get("seq", 0) + 1
+        self.check_report = {"seq": seq, "auto": auto, "expired": expired, "checked": len(accs)}
         return {"checked": len(accs), "expired": expired}
 
     def _check_work(self, accs, job):

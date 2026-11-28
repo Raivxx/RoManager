@@ -76,8 +76,8 @@ class QtShellTest(unittest.TestCase):
             if name == "qtui" or name.startswith("qtui.") or name.startswith("PySide6"):
                 del sys.modules[name]
         _install_stub()
-        global qtui_window, qtui_accounts, qtui_pages, qtui_common, qtui_dialogs, Bridge, Store, StorageError
-        from qtui import common as qtui_common, dialogs as qtui_dialogs
+        global qtui_window, qtui_accounts, qtui_pages, qtui_common, qtui_dialogs, qtui_tutorial, Bridge, Store, StorageError
+        from qtui import common as qtui_common, dialogs as qtui_dialogs, tutorial as qtui_tutorial
         from qtui import accounts as qtui_accounts, pages as qtui_pages, window as qtui_window
         from ram.bridge import Bridge
         from ram.storage import Store, StorageError
@@ -182,6 +182,46 @@ class QtShellTest(unittest.TestCase):
             win.check_updates(manual=False)
             win._poll_update()
         offer.assert_called_once()
+
+
+    def test_quick_start_without_place_asks_for_settings(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        bridge.store.settings["quick_place"] = ""
+        with mock.patch.object(win, "toast") as toast, mock.patch.object(win, "start_accounts") as start:
+            win.quick_start()
+        toast.assert_called()
+        start.assert_not_called()
+
+    def test_quick_start_uses_place_from_link_and_favorites(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        bridge.store.settings["quick_place"] = "https://www.roblox.com/games/123456789/Name"
+        bridge.store.settings["quick_scope"] = "favorites"
+        with mock.patch.object(win, "start_accounts") as start:
+            win.quick_start()
+        start.assert_called_once_with([1], "123456789")
+
+    def test_place_id_parsing(self):
+        self.assertEqual(qtui_window._place_id("https://www.roblox.com/games/123456789/Name"), "123456789")
+        self.assertEqual(qtui_window._place_id("987654"), "987654")
+        self.assertEqual(qtui_window._place_id("kein Link"), "")
+
+    def test_tutorial_dialog_walks_all_steps(self):
+        win = self._window(self._bridge())
+        dlg = qtui_tutorial.TutorialDialog(win)
+        for _ in range(len(qtui_tutorial.STEPS) - 1):
+            dlg.nxt()
+        self.assertEqual(dlg.i, len(qtui_tutorial.STEPS) - 1)
+        dlg.prev()
+        self.assertEqual(dlg.i, len(qtui_tutorial.STEPS) - 2)
+
+    def test_settings_accept_accent_names_and_shortcuts(self):
+        from ram import schema
+        self.assertEqual(schema.validate({"accent": "Blau"}, True), {"accent": "Blau"})
+        with self.assertRaises(ValueError):
+            schema.validate({"accent": "Unbekannt"}, True)
+        self.assertEqual(schema.validate({"key_check": "  F6 "}, True), {"key_check": "F6"})
 
 
 if __name__ == "__main__":

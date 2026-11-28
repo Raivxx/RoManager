@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGr
 from . import common
 from .common import ask_form, button, caption, confirm, hbox, num, wait_job
 from .dialogs import ImportDialog
+from .tutorial import maybe_show
 from .theme import MUTED, RED, TEAL
 
 
@@ -813,6 +814,7 @@ class ToolsPage(BasePage):
             ("Backups öffnen", "Die automatischen stündlichen Sicherungen.", lambda: self.open_target("backups"), "quiet"),
             ("Verlauf leeren", "Löscht die Liste der letzten Starts.", self.clear_history, "quiet"),
             ("Protokoll öffnen", "Die Log-Datei des Managers.", lambda: self.open_target("log"), "quiet"),
+            ("Tutorial", "Die Einführung noch einmal anzeigen.", lambda: maybe_show(self.win, force=True), "quiet"),
             ("Auf Updates prüfen", "Sucht im GitHub-Repo nach einer neueren Version und installiert sie nach Rückfrage.", lambda: self.win.check_updates(manual=True), "primary", "updates"),
         ]
         self.buttons = []
@@ -1117,6 +1119,7 @@ class SettingsPage(BasePage):
         else:
             self.win.toast("Einstellungen gespeichert")
         self.win.refresh()
+        self.win.settings_changed()
         self.show_page()
 
     def discard(self):

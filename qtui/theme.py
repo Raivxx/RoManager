@@ -14,12 +14,17 @@ BLUE = "#73a9ff"
 AMBER = "#f4bd65"
 RED = "#f07986"
 
-STYLE = f"""
+# Akzentfarben wie in der Tk-Oberfläche (ram/theme.py); Namen kommen aus ram/schema.py.
+ACCENT_HEX = {"Türkis": "#20b9d2", "Blau": "#4c8dff", "Violett": "#7c6cff", "Grün": "#34c77b", "Pink": "#ff5c9a", "Orange": "#ff9248", "Rot": "#ef5350"}
+
+def build_style(accent="Türkis"):
+    teal = ACCENT_HEX.get(accent, TEAL)
+    return f"""
 * {{ font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 12px; color: {TEXT}; }}
 QMainWindow, QDialog, #shell, #page {{ background: {BG}; }}
 QWidget#sidebar {{ background: {SIDE}; border-right: 1px solid {LINE_SOFT}; }}
 QLabel#brand {{ font-size: 15px; font-weight: 700; letter-spacing: 1px; }}
-QLabel#brandSub {{ color: {TEAL}; font-size: 9px; letter-spacing: 2px; }}
+QLabel#brandSub {{ color: {teal}; font-size: 9px; letter-spacing: 2px; }}
 QLabel[role="muted"] {{ color: {MUTED}; }}
 QLabel[role="small"] {{ color: {MUTED}; font-size: 10px; }}
 QLabel[role="title"] {{ font-size: 22px; font-weight: 700; }}
@@ -28,7 +33,7 @@ QLabel[role="section"] {{ color: {MUTED}; font-size: 9px; font-weight: 700; lett
 QLabel[role="h2"] {{ font-size: 15px; font-weight: 650; }}
 QLabel[role="stat"] {{ font-size: 20px; font-weight: 700; }}
 QLabel[role="gold"] {{ color: #e3d08a; font-weight: 650; }}
-QLabel[role="badge"] {{ background: rgba(72,214,189,.15); color: {TEAL}; border-radius: 6px; padding: 2px 6px; font-size: 10px; font-weight: 700; }}
+QLabel[role="badge"] {{ background: rgba(72,214,189,.15); color: {teal}; border-radius: 6px; padding: 2px 6px; font-size: 10px; font-weight: 700; }}
 QLabel#toast {{ background: #111a1b; border: 1px solid #2a3835; border-radius: 10px; padding: 9px 14px; color: #d9f7ef; }}
 QLabel#toast[kind="warn"] {{ border-color: #5a4a22; color: {AMBER}; }}
 QLabel#toast[kind="error"] {{ border-color: #5a2a30; color: {RED}; }}
@@ -41,22 +46,22 @@ QFrame[role="sep"] {{ background: {LINE_SOFT}; max-height: 1px; min-height: 1px;
 QPushButton {{ background: {PANEL_HI}; border: 1px solid {LINE}; border-radius: 8px; padding: 7px 14px; min-height: 18px; }}
 QPushButton:hover {{ border-color: #3a4450; }}
 QPushButton:disabled {{ color: {DIM}; background: {PANEL}; }}
-QPushButton#primary {{ background: {TEAL}; color: #06241e; border: 0; font-weight: 700; }}
+QPushButton#primary {{ background: {teal}; color: #06241e; border: 0; font-weight: 700; }}
 QPushButton#primary:hover {{ background: #5fe2cb; }}
 QPushButton#primary:disabled {{ background: #20453e; color: #7c958e; }}
 QPushButton#danger {{ background: rgba(240,121,134,.10); color: {RED}; border-color: rgba(240,121,134,.35); }}
 QPushButton#danger:hover {{ background: rgba(240,121,134,.18); }}
 QPushButton#nav {{ background: transparent; border: 0; border-radius: 9px; text-align: left; padding: 9px 12px; color: {MUTED}; }}
 QPushButton#nav:hover {{ background: {PANEL}; color: {TEXT}; }}
-QPushButton#nav:checked {{ background: rgba(72,214,189,.10); color: {TEXT}; border-left: 2px solid {TEAL}; }}
+QPushButton#nav:checked {{ background: rgba(72,214,189,.10); color: {TEXT}; border-left: 2px solid {teal}; }}
 QPushButton#chip {{ padding: 5px 11px; border-radius: 14px; }}
-QPushButton#chip:checked {{ background: rgba(72,214,189,.16); border-color: {TEAL}; color: {TEAL}; }}
+QPushButton#chip:checked {{ background: rgba(72,214,189,.16); border-color: {teal}; color: {teal}; }}
 QPushButton#navlink {{ background: transparent; border: 0; color: {MUTED}; padding: 4px 0; text-align: left; }}
-QPushButton#navlink:checked {{ color: {TEAL}; }}
+QPushButton#navlink:checked {{ color: {teal}; }}
 
 QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
   background: #0b1016; border: 1px solid #2a333d; border-radius: 8px; padding: 6px 9px; min-height: 18px;
-  selection-background-color: {TEAL}; selection-color: #06241e;
+  selection-background-color: {teal}; selection-color: #06241e;
 }}
 QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QComboBox:focus {{ border-color: #48ab9b; }}
 QComboBox::drop-down {{ border: 0; width: 22px; }}
@@ -65,9 +70,9 @@ QPlainTextEdit#json {{ font-family: Consolas, "Cascadia Mono", monospace; font-s
 
 QCheckBox {{ spacing: 9px; }}
 QCheckBox::indicator {{ width: 34px; height: 18px; border-radius: 9px; border: 1px solid #2a333d; background: #1a2029; }}
-QCheckBox::indicator:checked {{ background: {TEAL}; border-color: {TEAL}; }}
+QCheckBox::indicator:checked {{ background: {teal}; border-color: {teal}; }}
 QCheckBox#plain::indicator {{ width: 16px; height: 16px; border-radius: 4px; }}
-QCheckBox#plain::indicator:checked {{ background: {TEAL}; }}
+QCheckBox#plain::indicator:checked {{ background: {teal}; }}
 QRadioButton {{ spacing: 9px; }}
 
 QTableWidget, QListWidget {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 12px; outline: 0; alternate-background-color: {PANEL}; }}
@@ -82,12 +87,14 @@ QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: #2a333d; border-radius: 4px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 QSlider::groove:horizontal {{ height: 4px; background: #2a333d; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: {TEAL}; width: 14px; margin: -6px 0; border-radius: 7px; }}
+QSlider::handle:horizontal {{ background: {teal}; width: 14px; margin: -6px 0; border-radius: 7px; }}
 QProgressBar {{ background: #1a2029; border: 0; border-radius: 3px; height: 6px; }}
-QProgressBar::chunk {{ background: {TEAL}; border-radius: 3px; }}
+QProgressBar::chunk {{ background: {teal}; border-radius: 3px; }}
 QMenu {{ background: {PANEL_HI}; border: 1px solid {LINE}; border-radius: 9px; padding: 5px; }}
 QMenu::item {{ padding: 7px 18px; border-radius: 6px; }}
 QMenu::item:selected {{ background: rgba(72,214,189,.14); }}
 QMenu::separator {{ height: 1px; background: {LINE}; margin: 4px 6px; }}
 QToolTip {{ background: {PANEL_HI}; color: {TEXT}; border: 1px solid {LINE}; }}
 """
+
+STYLE = build_style()

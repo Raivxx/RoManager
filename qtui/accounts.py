@@ -166,12 +166,29 @@ class AccountsPage(QWidget):
         self.btn_check.clicked.connect(lambda: self.check(self.selected_uids()))
         self.btn_fav.clicked.connect(lambda: self.toggle_fav(self.selected_uids()))
         self.btn_remove.clicked.connect(lambda: self.remove(self.selected_uids()))
-        for sc_key, fn in (("Delete", lambda: self.remove(self.selected_uids())),
-                           ("F5", lambda: self.check(self.selected_uids())),
-                           ("Return", self.start_selected), ("Enter", self.start_selected)):
-            sc = QShortcut(QKeySequence(sc_key), self.table)
+        self._keys = []
+        self.bind_keys()
+
+    def bind_keys(self):
+        """Tastenkürzel der Kontenliste; Prüfen und Starten lassen sich unter Einstellungen ändern."""
+        s = self.bridge.store.settings
+        for sc in self._keys:
+            sc.setEnabled(False)
+            sc.deleteLater()
+        self._keys = []
+        seen = set()
+        for key, fn in (("Delete", lambda: self.remove(self.selected_uids())),
+                        (s.get("key_check"), lambda: self.check(self.selected_uids())),
+                        (s.get("key_launch"), self.start_selected), ("Enter", self.start_selected)):
+            seq = QKeySequence(key or "")
+            text = seq.toString()
+            if seq.isEmpty() or text in seen:
+                continue  # leer oder doppelt: doppelte Kürzel löst Qt nicht aus
+            seen.add(text)
+            sc = QShortcut(seq, self.table)
             sc.setContext(Qt.WidgetShortcut)
             sc.activated.connect(fn)
+            self._keys.append(sc)
 
     # ---------- Zustand für die Kopfzeile ----------
     def query(self):

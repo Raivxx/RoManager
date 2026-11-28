@@ -12,13 +12,15 @@ def main():
     except ImportError:
         print("PySide6 fehlt: pip install PySide6")
         return 1
+    from PySide6.QtCore import QTimer
     from qtui.dialogs import SetupDialog
+    from qtui.tutorial import maybe_show
     from qtui.window import MainWindow, apply_style
 
-    app = QApplication(sys.argv)
-    apply_style(app)
-
     store = Store()
+    app = QApplication(sys.argv)
+    apply_style(app, store.settings.get("accent", "Türkis"))
+
     first_run = not os.path.exists(store.settings_file) and not os.path.exists(store.data_file)
     locked, load_error = False, ""
     if not first_run:
@@ -39,6 +41,8 @@ def main():
     win = MainWindow(bridge, locked=bridge.locked, load_error=load_error)
     win.show()
     bridge.startup()
+    if not bridge.locked:
+        QTimer.singleShot(700, lambda: maybe_show(win))
     return app.exec()
 
 

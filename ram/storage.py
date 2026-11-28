@@ -59,6 +59,14 @@ DEFAULT_SETTINGS = {
     "update_check": True,
     "auto_update": False,
     "mouse_sensitivity": 0,
+    "tutorial_seen": False,
+    "key_search": "Ctrl+F",
+    "key_new": "Ctrl+N",
+    "key_check": "F5",
+    "key_launch": "Return",
+    "quick_place": "",
+    "quick_scope": "favorites",
+    "notify_expired": True,
     "gfx": {"enabled": False, "active": {}, "custom": {}, "managed": [], "user_presets": {}},
 }
 
