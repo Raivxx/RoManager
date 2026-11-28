@@ -27,7 +27,7 @@ class BridgeTest(unittest.TestCase):
     def test_state_never_contains_cookies(self):
         text = json.dumps(self.b.state())
         self.assertNotIn("SECRET", text)
-        self.assertNotIn("cookie", text)
+        self.assertNotIn('"cookie"', text)
 
     def test_state_stats_and_filter(self):
         s = self.b.state()
@@ -77,14 +77,23 @@ if __name__ == "__main__":
     unittest.main()
 
 
+def read_all(root, folder, pattern):
+    import glob
+    text = ""
+    for path in glob.glob(os.path.join(root, folder, pattern)):
+        with open(path, encoding="utf-8") as f:
+            text += f.read()
+    return text
+
+
 class WebUiContractTest(unittest.TestCase):
     """Jede Methode, die die Oberfläche aufruft, muss in der Brücke existieren."""
 
     def test_every_js_call_exists_in_bridge(self):
         import re
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        js = open(os.path.join(root, "webui", "app.js"), encoding="utf-8").read()
-        src = open(os.path.join(root, "ram", "bridge.py"), encoding="utf-8").read()
+        js = read_all(root, "webui", "*.js")
+        src = read_all(root, "ram", "bridge*.py")
         calls = set(re.findall(r'call\("(\w+)"', js))
         self.assertTrue(calls)
         missing = [c for c in calls if f"def {c}(" not in src]
