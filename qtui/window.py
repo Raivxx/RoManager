@@ -3,7 +3,7 @@ import re
 import time
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QMenu, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
@@ -12,7 +12,7 @@ from ram import __version__
 from . import common
 from .common import button, confirm, fade_in, wait_job
 from .tutorial import Tour
-from .theme import LEGEND, build_style
+from .theme import ACCENT_HEX, LEGEND, TEAL, build_style
 
 TITLES = {"accounts": "Konten", "games": "Spiele", "servers": "Server", "history": "Verlauf",
           "afk": "AFK-Modus", "graphics": "Grafik", "tools": "Werkzeuge", "settings": "Einstellungen"}
@@ -555,6 +555,9 @@ class MainWindow(QMainWindow):
 def apply_style(app, accent="Türkis"):
     app.setStyle("Fusion")
     app.setStyleSheet(build_style(accent))
+    pal = app.palette()
+    pal.setColor(QPalette.Highlight, QColor(ACCENT_HEX.get(accent, TEAL)))  # Schalter und Auswahl nehmen die Akzentfarbe
+    app.setPalette(pal)
 
 
 def caption_label(text):

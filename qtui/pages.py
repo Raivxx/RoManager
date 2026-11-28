@@ -1,12 +1,12 @@
 """Die übrigen Seiten: Spiele, Server, Verlauf, AFK-Modus, Grafik, Werkzeuge und Einstellungen."""
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea,
                                QSlider, QSpinBox, QVBoxLayout, QWidget)
 
 from . import common
-from .common import ask_form, button, caption, confirm, hbox, num, wait_job
+from .common import Switch, ask_form, button, caption, confirm, hbox, num, wait_job
 from .dialogs import ImportDialog
 from .tutorial import maybe_show
 from .theme import MUTED, RED, TEAL
@@ -448,7 +448,7 @@ class GraphicsPage(BasePage):
         tcol = QVBoxLayout(self.top)
         tcol.setContentsMargins(18, 16, 18, 16)
         line = QHBoxLayout()
-        self.enabled = QCheckBox("Flags vor jedem Start automatisch anwenden")
+        self.enabled = Switch("Flags vor jedem Start automatisch anwenden")
         self.status = QLabel("")
         self.status.setProperty("role", "muted")
         line.addWidget(self.enabled)
@@ -557,7 +557,7 @@ class GraphicsPage(BasePage):
     def flag_row(self, e):
         row = QHBoxLayout()
         row.setSpacing(12)
-        check = QCheckBox(e["label"])
+        check = Switch(e["label"])
         check.setToolTip(e.get("desc", ""))
         desc = QLabel(e.get("desc", ""))
         desc.setProperty("role", "small")
@@ -590,9 +590,9 @@ class GraphicsPage(BasePage):
         self.quality_labels = st.get("quality_labels", [])
         _clear_layout(self.options_col)
         self.options_col.addWidget(caption("Roblox-Optionen", "h2"))
-        self.opt_apply = QCheckBox("Beim Start anwenden – schreibt die Optionen unten in Roblox' Einstellungsdatei")
+        self.opt_apply = Switch("Beim Start anwenden – schreibt die Optionen unten in Roblox' Einstellungsdatei")
         self.opt_apply.setChecked(bool(o.get("apply_settings")))
-        self.opt_full = QCheckBox("Vollbild")
+        self.opt_full = Switch("Vollbild")
         self.opt_full.setChecked(bool(o.get("fullscreen")))
         self.opt_quality = QComboBox()
         for i, label in enumerate(self.quality_labels):
@@ -621,7 +621,7 @@ class GraphicsPage(BasePage):
                 ("Maus-Empfindlichkeit (0 = unverändert)", self.opt_mouse),
                 ("Klassisches FPS-Limit (0 = unbegrenzt)", self.opt_fps)]
         for label, widget in rows:
-            if isinstance(widget, QCheckBox):
+            if isinstance(widget, Switch):
                 self.options_col.addWidget(widget)
                 continue
             r = QHBoxLayout()
@@ -1026,7 +1026,7 @@ class SettingsPage(BasePage):
         key, kind = r["key"], r["kind"]
         v = self.draft.get(key)
         if kind == "bool":
-            w = QCheckBox()
+            w = Switch()
             w.setChecked(bool(v))
             w.toggled.connect(lambda on, k=key: self.draft.__setitem__(k, bool(on)))
         elif kind == "int":
@@ -1096,6 +1096,7 @@ class SettingsPage(BasePage):
         self.show_page()
 
     def save(self, kill_multi):
+        was_locked = bool(self.bridge.store.settings.get("use_password"))
         res = self.bridge.settings_save(self.draft, kill_multi)
         if res.get("need_password"):
             vals = ask_form(self, "Passwort", "Neues Passwort für die Verschlüsselung (mind. 8 Zeichen):",
@@ -1116,6 +1117,8 @@ class SettingsPage(BasePage):
             return self.win.toast(res.get("error", "Speichern nicht möglich"), "error", 6000)
         if res.get("warning"):
             self.win.toast(f"Gespeichert – {res['warning']}", "warn", 6000)
+        elif was_locked and not self.bridge.store.settings.get("use_password"):
+            self.win.toast("Passwortsperre aus – die Accounts werden ohne Passwort gespeichert", "warn", 6000)
         else:
             self.win.toast("Einstellungen gespeichert")
         self.win.refresh()

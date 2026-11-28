@@ -1,9 +1,9 @@
 """Dialoge: Konto hinzufügen (Auswahl, Cookie, Browser), Import, Ersteinrichtung."""
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QPlainTextEdit, QRadioButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QAbstractItemView)
 
-from .common import button, copy_text, wait_job
+from .common import Switch, button, copy_text, wait_job
 
 
 def _err_label():
@@ -162,7 +162,7 @@ class ImportDialog(QDialog):
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         col.addWidget(self.table, 1)
-        self.check = QCheckBox("Accounts bei Roblox prüfen (empfohlen)")
+        self.check = Switch("Accounts bei Roblox prüfen (empfohlen)")
         self.check.setChecked(True)
         col.addWidget(self.check)
         row = QHBoxLayout()

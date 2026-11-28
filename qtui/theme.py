@@ -47,14 +47,18 @@ QFrame#detail {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 1
 QFrame[role="statCard"] {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 11px; }}
 QFrame[role="sep"] {{ background: {LINE_SOFT}; max-height: 1px; min-height: 1px; border: 0; }}
 
-QPushButton {{ background: {PANEL_HI}; border: 1px solid {LINE}; border-radius: 8px; padding: 7px 14px; min-height: 18px; }}
-QPushButton:hover {{ border-color: #3a4450; }}
-QPushButton:disabled {{ color: {DIM}; background: {PANEL}; }}
-QPushButton#primary {{ background: {teal}; color: #06241e; border: 0; font-weight: 700; }}
-QPushButton#primary:hover {{ background: #5fe2cb; }}
-QPushButton#primary:disabled {{ background: #20453e; color: #7c958e; }}
+QPushButton {{ background: {PANEL_HI}; color: {TEXT}; border: 1px solid {LINE}; border-radius: 9px; padding: 8px 16px; min-height: 22px; font-weight: 600; }}
+QPushButton:hover {{ background: #26303b; border-color: #3d4957; }}
+QPushButton:pressed {{ background: #1a2230; }}
+QPushButton:focus {{ border-color: {teal}; }}
+QPushButton:disabled {{ color: {DIM}; background: {PANEL}; border-color: {LINE_SOFT}; }}
+QPushButton#primary {{ background: {teal}; color: #06241e; border: 1px solid {teal}; font-weight: 700; }}
+QPushButton#primary:hover {{ background: #5fe2cb; border-color: #5fe2cb; }}
+QPushButton#primary:pressed {{ background: #3fc7b0; border-color: #3fc7b0; }}
+QPushButton#primary:disabled {{ background: #20453e; border-color: #20453e; color: #7c958e; }}
 QPushButton#danger {{ background: rgba(240,121,134,.10); color: {RED}; border-color: rgba(240,121,134,.35); }}
-QPushButton#danger:hover {{ background: rgba(240,121,134,.18); }}
+QPushButton#danger:hover {{ background: rgba(240,121,134,.18); border-color: rgba(240,121,134,.55); }}
+QPushButton#danger:pressed {{ background: rgba(240,121,134,.26); }}
 QPushButton#nav {{ background: transparent; border: 0; border-radius: 9px; text-align: left; padding: 9px 12px; color: {MUTED}; }}
 QPushButton#nav:hover {{ background: {PANEL}; color: {TEXT}; }}
 QPushButton#nav:checked {{ background: rgba(72,214,189,.10); color: {TEXT}; border-left: 2px solid {teal}; }}
@@ -72,12 +76,9 @@ QComboBox::drop-down {{ border: 0; width: 22px; }}
 QComboBox QAbstractItemView {{ background: {PANEL_HI}; border: 1px solid {LINE}; selection-background-color: rgba(72,214,189,.18); }}
 QPlainTextEdit#json {{ font-family: Consolas, "Cascadia Mono", monospace; font-size: 11px; }}
 
-QCheckBox {{ spacing: 9px; }}
-QCheckBox::indicator {{ width: 34px; height: 18px; border-radius: 9px; border: 1px solid #2a333d; background: #1a2029; }}
-QCheckBox::indicator:checked {{ background: {teal}; border-color: {teal}; }}
-QCheckBox#plain::indicator {{ width: 16px; height: 16px; border-radius: 4px; }}
-QCheckBox#plain::indicator:checked {{ background: {teal}; }}
 QRadioButton {{ spacing: 9px; }}
+QRadioButton::indicator {{ width: 16px; height: 16px; border-radius: 9px; border: 1px solid #3a4450; background: #1a2029; }}
+QRadioButton::indicator:checked {{ background: {teal}; border-color: {teal}; }}
 
 QTableWidget, QListWidget {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 12px; outline: 0; alternate-background-color: {PANEL}; }}
 QTableWidget::item, QListWidget::item {{ padding: 8px 10px; border-bottom: 1px solid {LINE_SOFT}; }}

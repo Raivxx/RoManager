@@ -2,10 +2,62 @@
 Zahlen- und Zeitformat. Alle Aufrufe gehen direkt an die Brücke (ram/bridge*.py)."""
 import time
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QThread
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsOpacityEffect, QLabel,
-                               QLineEdit, QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSpinBox,
-                               QVBoxLayout, QHBoxLayout)
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRect, QRectF, QSize, Qt, QThread
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+                               QGraphicsOpacityEffect, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+                               QProgressDialog, QPushButton, QSpinBox, QVBoxLayout, QHBoxLayout)
+
+
+class Switch(QAbstractButton):
+    """Schalter mit Regler: an = Akzentfarbe, aus = grau. Verhält sich wie eine Checkbox (toggled, setChecked)."""
+    TRACK_W, TRACK_H, GAP, MAX_TEXT_W = 40, 22, 10, 460
+
+    def __init__(self, text="", parent=None):
+        super().__init__(parent)
+        self.setText(text)
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def _text_w(self):
+        return min(self.fontMetrics().horizontalAdvance(self.text()), self.MAX_TEXT_W) if self.text() else 0
+
+    def sizeHint(self):
+        fm = self.fontMetrics()
+        tw = self._text_w()
+        h = self.TRACK_H
+        if self.text():
+            rect = fm.boundingRect(QRect(0, 0, tw, 10000), int(Qt.TextWordWrap), self.text())
+            h = max(self.TRACK_H, rect.height())
+            return QSize(self.TRACK_W + self.GAP + tw, h + 4)
+        return QSize(self.TRACK_W, h + 4)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        on = self.isChecked()
+        alpha = 1.0 if self.isEnabled() else 0.45
+        y = (self.height() - self.TRACK_H) / 2
+        track = QRectF(0, y, self.TRACK_W, self.TRACK_H)
+        accent = QApplication.palette().highlight().color()
+        p.setOpacity(alpha)
+        if self.hasFocus():
+            p.setPen(QColor(accent))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(track.adjusted(-3, -3, 3, 3), (self.TRACK_H + 6) / 2, (self.TRACK_H + 6) / 2)
+        p.setPen(Qt.NoPen)
+        p.setBrush(accent if on else QColor("#2a333d"))
+        p.drawRoundedRect(track, self.TRACK_H / 2, self.TRACK_H / 2)
+        d = self.TRACK_H - 6
+        x = self.TRACK_W - d - 3 if on else 3
+        p.setBrush(QColor("#f4f8fa"))
+        p.drawEllipse(QRectF(x, y + 3, d, d))
+        if self.text():
+            p.setPen(self.palette().windowText().color())
+            tr = QRectF(self.TRACK_W + self.GAP, 0, self._text_w(), self.height())
+            p.drawText(tr, int(Qt.AlignVCenter | Qt.AlignLeft) | int(Qt.TextWordWrap), self.text())
+        p.end()
 
 
 def fade_in(widget, ms=180):
