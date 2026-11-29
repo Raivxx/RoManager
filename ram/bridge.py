@@ -22,7 +22,8 @@ SORTS = {"Name": "username", "Gruppe": "group", "Robux": "robux", "Zuletzt benut
 PUBLIC = ("user_id", "username", "display_name", "group", "status", "robux", "favorite", "last_used", "checked",
           "notes", "gfx_preset", "fps", "alias", "place_id")
 CHECK_TICK = 30  # Sekunden zwischen den Prüfungen des Hintergrund-Zählers
-RECENT_LAUNCH_S = 180  # Ein gerade gestarteter Account gilt so lange als offen (Roblox lädt noch)
+JOIN_TIMEOUT_S = 120  # Wie lange nach dem Start auf den Beitritt gewartet wird
+JOIN_POLL_S = 5       # Abstand der Prüfungen beim Warten auf den Beitritt
 
 
 class Bridge(GamesApi, GraphicsApi, ToolsApi):
@@ -42,7 +43,8 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         self.check_report = None        # letztes Prüfergebnis, damit die Oberfläche es melden kann
         self._update_rel = None
         self.load_error = ""            # Fehler beim Entschlüsseln der Daten (wird im Sperrbildschirm gezeigt)
-        self._launched = {}             # user_id -> Zeitpunkt des letzten Starts in dieser Sitzung
+        self._pending = set()           # user_ids, die gerade in einem laufenden Start stehen
+        self._pending_lock = threading.Lock()
 
     # ---------- Hilfen ----------
     def _find(self, uids):
@@ -487,12 +489,11 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         return {"job": self.jobs.start("launch", lambda jb: self._launch_work(accs, place, job, data, name, jb))}
 
     def _busy_accounts(self, accs):
-        """Accounts, deren Roblox schon offen ist: im Spiel laut Roblox oder gerade in dieser Sitzung gestartet."""
-        busy, now = set(), time.time()
-        for a in accs:
-            t = self._launched.get(a["user_id"])
-            if t and now - t < RECENT_LAUNCH_S:
-                busy.add(a["user_id"])
+        """Accounts, die gerade in einem Start stehen, oder laut Roblox schon im Spiel sind."""
+        with self._pending_lock:
+            busy = {a["user_id"] for a in accs if a["user_id"] in self._pending}
+        if not self.store.settings.get("skip_open", True):
+            return busy
         ids = [a["user_id"] for a in accs]
         try:
             pres = api.presence(accs[0]["cookie"], ids)
@@ -500,45 +501,87 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
             browser.log(f"Praesenz vor dem Start: {ex!r}")
             return busy
         self.presence.update(pres)
-        busy |= {uid for uid in ids if (pres.get(uid) or {}).get("type") == 2}
-        return busy
+        return busy | {uid for uid in ids if (pres.get(uid) or {}).get("type") == 2}
+
+    def _await_join(self, accs, jb):
+        """Wartet, bis die gestarteten Accounts im Spiel sind. Gibt die Namen zurück, die nicht beigetreten sind."""
+        waiting = {a["user_id"]: a["username"] for a in accs}
+        if not waiting:
+            return []
+        cookie = accs[0]["cookie"]
+        end = time.time() + JOIN_TIMEOUT_S
+        while waiting and time.time() < end and not jb.cancelled():
+            jb.progress(f"Warte auf Beitritt: {len(waiting)} noch nicht im Spiel…", None)
+            poll_end = time.time() + JOIN_POLL_S
+            while time.time() < poll_end and not jb.cancelled():
+                time.sleep(0.2)
+            try:
+                pres = api.presence(cookie, list(waiting))
+            except (roblox.RobloxError, OSError, ValueError) as ex:
+                browser.log(f"Beitritt prüfen: {ex!r}")
+                return []  # Status nicht prüfbar: niemanden als fehlgeschlagen markieren
+            self.presence.update(pres)
+            for uid in list(waiting):
+                if (pres.get(uid) or {}).get("type") == 2:
+                    del waiting[uid]
+        if jb.cancelled():
+            return []
+        return list(waiting.values())
 
     def _launch_work(self, accs, place, job, data, name, jb):
         s = self.store.settings
         delay, jitter = int(s.get("launch_delay", 8)), int(s.get("launch_jitter", 0))
-        notes, started, error = [], [], ""
+        notes, failed = [], []
+        if place and not str(place).isdigit():
+            return {"started": [], "notes": [], "error": "Place-ID fehlt oder ist ungueltig", "skipped": [], "failed": []}
         busy = self._busy_accounts(accs)
         skipped = [a["username"] for a in accs if a["user_id"] in busy]
-        accs = [a for a in accs if a["user_id"] not in busy]
+        todo = [a for a in accs if a["user_id"] not in busy]
+        if not todo:
+            return {"started": [], "notes": [], "error": "", "skipped": skipped, "failed": []}
         exe = self._roblox_exe()
-        if exe is None and (s.get("roblox_version") or "auto") not in ("auto",):
+        if exe is None and (s.get("roblox_version") or "auto") != "auto":
             notes.append("feste Version nicht gefunden – Roblox startet die neueste Version")
-        for i, a in enumerate(accs):
-            if jb.cancelled():
-                break
-            jb.progress(f"Starte {a['username']} ({i + 1}/{len(accs)})…", None)
-            try:
-                notes += rbxsettings.apply_for(s, a)
-            except OSError as ex:
-                browser.log(f"Einstellungen: {ex!r}")
-            try:
-                roblox.launch(a["cookie"], place or a.get("place_id", ""), job, jb.ask, data, exe=exe)
-            except roblox.RobloxError as ex:
-                error = str(ex)
-                break
-            a["last_used"] = int(time.time())
-            self._launched[a["user_id"]] = time.time()
-            started.append(a["username"])
-            if i < len(accs) - 1:
-                wait = delay + (random.uniform(0, jitter) if jitter else 0)
-                end = time.time() + wait
-                jb.progress(f"Nächster Start in {int(wait)} Sek.", None)
-                while time.time() < end and not jb.cancelled():
-                    time.sleep(0.2)
+        todo_ids = {a["user_id"] for a in todo}
+        with self._pending_lock:
+            self._pending |= todo_ids
+        launched = []
+        try:
+            for i, a in enumerate(todo):
+                if jb.cancelled():
+                    break
+                jb.progress(f"Starte {a['username']} ({i + 1}/{len(todo)})…", None)
+                try:
+                    notes += rbxsettings.apply_for(s, a)
+                except OSError as ex:
+                    browser.log(f"Einstellungen: {ex!r}")
+                try:
+                    roblox.launch(a["cookie"], place or a.get("place_id", ""), job, jb.ask, data, exe=exe)
+                except roblox.RobloxError as ex:
+                    failed.append(f"{a['username']} ({ex})")  # nur dieser Account wird übersprungen
+                    continue
+                launched.append(a)
+                if i < len(todo) - 1:
+                    wait = delay + (random.uniform(0, jitter) if jitter else 0)
+                    end = time.time() + wait
+                    jb.progress(f"Nächster Start in {int(wait)} Sek.", None)
+                    while time.time() < end and not jb.cancelled():
+                        time.sleep(0.2)
+            not_joined = set(self._await_join(launched, jb))
+        finally:
+            with self._pending_lock:
+                self._pending -= todo_ids
+        joined = []
+        for a in launched:
+            if a["username"] in not_joined:
+                failed.append(f"{a['username']} (kein Beitritt)")
+            else:
+                a["last_used"] = int(time.time())
+                joined.append(a["username"])
         self.store.save()
-        if started:
-            self.store.add_history(started, place, job, name)
-        return {"started": started, "notes": sorted(set(notes)), "error": error, "skipped": skipped}
+        if joined:
+            self.store.add_history(joined, place, job, name)
+        return {"started": joined, "notes": sorted(set(notes)), "error": "", "skipped": skipped, "failed": failed}
 
     # ---------- Einstellungen ----------
     def roblox_versions(self) -> list:

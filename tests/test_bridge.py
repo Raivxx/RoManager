@@ -20,24 +20,82 @@ ACCS = [
 ]
 
 
+class FakeJob:
+    """Ersatz für einen Hintergrund-Auftrag: nie abgebrochen, Fortschritt wird verworfen."""
+    ask = None
+
+    def cancelled(self):
+        return False
+
+    def progress(self, *a, **k):
+        pass
+
+
 class BridgeTest(unittest.TestCase):
     def setUp(self):
         self.b = Bridge(make_store([dict(a) for a in ACCS]))
 
-    def test_busy_accounts_in_game_or_just_started_are_skipped(self):
-        import time
+    def _patch(self, obj, name, value):
+        orig = getattr(obj, name)
+        setattr(obj, name, value)
+        self.addCleanup(setattr, obj, name, orig)
+
+    def test_busy_accounts_in_game_or_in_running_start_are_skipped(self):
         from ram import api
-        orig = api.presence
-        api.presence = lambda cookie, ids: {1: {"type": 2}, 3: {"type": 1}}
-        try:
-            self.assertEqual(self.b._busy_accounts(self.b._find([1, 3])), {1})
-            self.b._launched[3] = time.time()
-            self.assertEqual(self.b._busy_accounts(self.b._find([1, 3])), {1, 3})
-            self.b._launched[3] = time.time() - 10_000
-            api.presence = lambda cookie, ids: {}
-            self.assertEqual(self.b._busy_accounts(self.b._find([1, 3])), set())
-        finally:
-            api.presence = orig
+        self._patch(api, "presence", lambda cookie, ids: {1: {"type": 2}, 3: {"type": 1}})
+        self.assertEqual(self.b._busy_accounts(self.b._find([1, 3])), {1})
+        self.b._pending.add(3)                       # läuft gerade in einem Start
+        self.assertEqual(self.b._busy_accounts(self.b._find([1, 3])), {1, 3})
+        self.b._pending.discard(3)
+        self._patch(api, "presence", lambda cookie, ids: {})
+        self.assertEqual(self.b._busy_accounts(self.b._find([1, 3])), set())
+
+    def test_skip_open_setting_off_starts_accounts_in_game(self):
+        from ram import api
+        self.b.store.settings["skip_open"] = False
+        self._patch(api, "presence", lambda cookie, ids: {1: {"type": 2}})
+        self.assertEqual(self.b._busy_accounts(self.b._find([1])), set())
+
+    def test_failed_account_is_skipped_and_others_still_start(self):
+        from ram import api, bridge, rbxsettings, roblox
+        self.b.store.settings["launch_delay"] = 0
+        self._patch(rbxsettings, "apply_for", lambda s, a: [])
+        self._patch(bridge, "JOIN_TIMEOUT_S", 0.2)
+        self._patch(bridge, "JOIN_POLL_S", 0.01)
+        calls = {"n": 0}
+
+        def fake_presence(cookie, ids):
+            calls["n"] += 1
+            return {} if calls["n"] == 1 else {3: {"type": 2}}   # erst Vorprüfung, dann Beitritt von Gamma
+
+        def fake_launch(cookie, place, job, confirm, data, exe=None):
+            if cookie == "SECRET-1":
+                raise roblox.RobloxError("Auth-Ticket fehlgeschlagen (HTTP 503)")
+
+        self._patch(api, "presence", fake_presence)
+        self._patch(roblox, "launch", fake_launch)
+        res = self.b._launch_work(self.b._find([1, 3]), "7711635737", "", "", "", FakeJob())
+        self.assertEqual(res["started"], ["Gamma"])
+        self.assertEqual(len(res["failed"]), 1)
+        self.assertIn("Alpha", res["failed"][0])
+        self.assertEqual(res["skipped"], [])
+
+    def test_account_that_did_not_join_is_not_skipped_on_retry(self):
+        from ram import api, bridge, rbxsettings, roblox
+        self.b.store.settings["launch_delay"] = 0
+        self._patch(rbxsettings, "apply_for", lambda s, a: [])
+        self._patch(bridge, "JOIN_TIMEOUT_S", 0.05)
+        self._patch(bridge, "JOIN_POLL_S", 0.01)
+        launches = []
+        self._patch(roblox, "launch", lambda cookie, *a, **k: launches.append(cookie))
+        self._patch(api, "presence", lambda cookie, ids: {})   # niemand kommt ins Spiel
+        accs = self.b._find([1])
+        first = self.b._launch_work(accs, "7711635737", "", "", "", FakeJob())
+        self.assertEqual(first["started"], [])
+        self.assertEqual(len(first["failed"]), 1)
+        second = self.b._launch_work(accs, "7711635737", "", "", "", FakeJob())
+        self.assertEqual(second["skipped"], [])                 # kein falsches „schon offen“
+        self.assertEqual(len(launches), 2)
 
     def test_unlock_rewrites_file_when_password_lock_is_off(self):
         d = tempfile.mkdtemp()

@@ -71,6 +71,8 @@ _ITEMS = [
          [["Automatisch", "auto"], ["Eigene Datei", "custom"]], False),
         ("roblox_custom_exe", "text", "Eigene RobloxPlayerBeta.exe",
          "Pfad zur Datei, wenn du „Eigene Datei“ wählst. Nur mit dieser Auswahl aktiv.", None, False),
+        ("skip_open", "bool", "Bereits offene Accounts überspringen",
+         "Startet keine Accounts, die laut Roblox schon im Spiel sind. Aus = alle markierten Accounts starten.", None, False),
     ]),
     ("Backup & Daten", [
         ("auto_backup", "bool", "Automatisch sichern", "Stündliche Sicherung der Accounts-Datei.", None, False),
