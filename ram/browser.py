@@ -4,9 +4,8 @@ Chrome DevTools Protocol gelesen. Das normale Browserprofil des Nutzers wird nie
 import json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.parse, urllib.request, zipfile
 
 LOGIN_URL = "https://www.roblox.com/login"
-SIGNUP_BACKS = 3  # so oft wird eine Registrierungsseite zur Anmeldung zurueckgeschickt, danach nur noch ein Hinweis
-LOGIN_PROMPT = "Bitte im Browser bei Roblox einloggen, nicht registrieren (ggf. Bestätigungscode eingeben)..."
-SIGNUP_HINT = "Roblox zeigt die Registrierung. Bitte im Browser auf „Anmelden“ klicken, nicht auf „Registrieren“."
+LOGIN_PROMPT = "Bitte im Browser bei Roblox einloggen (ggf. Bestätigungscode eingeben)..."
+SIGNUP_HINT = "Roblox zeigt gerade die Registrierung. Zum Einloggen im Browser auf „Anmelden“ klicken."
 APPDIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "RobloxAccountManager")
 LOG_FILE = os.path.join(APPDIR, "log.txt")
 LOG_ENABLED = True
@@ -291,32 +290,23 @@ def _try_login(exe, timeout, cancel, progress, accept=None):
         focused = False
         wait_started = time.time()
         shown = None  # Grund, warum Roblox das Cookie noch nicht bestaetigt; nur bei Aenderung protokollieren
-        polls = 0
-        sent_back = 0  # wie oft die Registrierungsseite schon zur Anmeldung zurueckgeschickt wurde
-        check_at = 0  # ab welchem Durchlauf wieder geprueft wird (nach dem Zuruecksenden kurz warten)
-        hinted = False
+        on_signup = False  # zeigt Roblox gerade die Registrierung? Hinweis nur beim Wechsel setzen
         while time.time() < end:
-            polls += 1
             if cancel():
                 log(f"Abbruch durch den Nutzer. Letzte Seite: {_page_info(port)}")
                 raise BrowserError("Abgebrochen")
             if proc.poll() is not None:
                 log(f"Browser vor dem Login geschlossen. Letzte Seite: {_page_info(port)}")
                 raise BrowserError("Browser wurde vor dem Login geschlossen.")
-            # Roblox zeigt manchmal die Registrierung statt der Anmeldung (z. B. nach einem Klick auf "Registrieren").
-            if polls >= check_at and _is_signup_page(_current_url(port)):
-                if sent_back < SIGNUP_BACKS:
-                    sent_back += 1
-                    check_at = polls + 3  # kurz warten, bis die Anmeldung geladen ist
-                    log(f"Registrierungsseite erkannt, zurueck zur Anmeldung ({sent_back}/{SIGNUP_BACKS}). "
-                        f"Letzte Seite: {_page_info(port)}")
-                    _navigate(port, LOGIN_URL)
-                    progress(LOGIN_PROMPT, None)
-                elif not hinted:
-                    hinted = True
-                    log(f"Roblox zeigt nach {SIGNUP_BACKS} Versuchen noch die Registrierung. "
-                        f"Letzte Seite: {_page_info(port)}")
+            # Der Browser wird nicht umgeleitet: was der Nutzer anklickt, bleibt. Bei der Registrierung nur ein Hinweis.
+            signup = _is_signup_page(_current_url(port))
+            if signup != on_signup:
+                on_signup = signup
+                if signup:
+                    log(f"Registrierungsseite angezeigt, Hinweis gesetzt. Letzte Seite: {_page_info(port)}")
                     progress(SIGNUP_HINT, None)
+                else:
+                    progress(LOGIN_PROMPT, None)
             c = _get_cookie(port)
             if c:
                 # Das Cookie kann schon vor dem Ende des Logins auftauchen (z. B. vor einem Bestaetigungscode).

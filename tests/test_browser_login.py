@@ -94,16 +94,14 @@ class BrowserWorkTest(unittest.TestCase):
             self.assertIs(login.call_args.kwargs["accept"], get_user)
 
 
-_LOGIN = "https://www.roblox.com/login"
 _SIGNUP = "https://www.roblox.com/de/CreateAccount"
 
 
 class _Tab:
-    """Der Tab, den der Login beobachtet. bounces: so oft landet eine Anmeldung auf der Registrierung."""
+    """Der Tab, den der Login beobachtet. Der Login navigiert nur am Anfang."""
 
-    def __init__(self, bounces=0):
+    def __init__(self):
         self.url = "about:blank"
-        self.bounces = bounces
         self.navigations = []
 
     def tabs(self, port):
@@ -111,11 +109,7 @@ class _Tab:
 
     def navigate(self, port, url):
         self.navigations.append(url)
-        if url == _LOGIN and self.bounces > 0:
-            self.bounces -= 1
-            self.url = _SIGNUP
-        else:
-            self.url = url
+        self.url = url
 
 
 class SignupPageTest(unittest.TestCase):
@@ -130,13 +124,13 @@ class SignupPageTest(unittest.TestCase):
             self.assertFalse(browser._is_signup_page(url), url)
 
 
-class SignupRedirectTest(unittest.TestCase):
-    """Landet der Browser auf der Roblox-Registrierung, schickt der Login ihn zur Anmeldung zurueck."""
+class SignupHintTest(unittest.TestCase):
+    """Die Registrierung wird nicht verstellt: was der Nutzer anklickt, bleibt. Die App zeigt nur einen Hinweis."""
 
-    def _run(self, tab, cookies, stop_at_hint=False):
+    def _run(self, tab, steps):
         proc = mock.Mock()
         proc.poll.return_value = None
-        seq = iter(cookies)
+        seq = iter(steps)
         texts, calls = [], {"n": 0}
 
         def progress(text, pct=None):
@@ -144,43 +138,49 @@ class SignupRedirectTest(unittest.TestCase):
 
         def cancel():  # Sicherheitsnetz, damit der Test nie endlos laeuft
             calls["n"] += 1
-            return calls["n"] > 60 or (stop_at_hint and browser.SIGNUP_HINT in texts)
+            return calls["n"] > 60
+
+        def get_cookie(port):
+            step = next(seq, None)
+            if callable(step):  # ein Schritt, der die Seite veraendert, z. B. ein Klick auf „Registrieren“
+                step(tab)
+                return None
+            return step
 
         with mock.patch.object(browser.subprocess, "Popen", return_value=proc), \
                 mock.patch.object(browser, "_free_port", return_value=9222), \
                 mock.patch.object(browser, "_cdp_tabs", side_effect=tab.tabs), \
                 mock.patch.object(browser, "_navigate", side_effect=tab.navigate), \
-                mock.patch.object(browser, "_get_cookie", side_effect=lambda port: next(seq, None)), \
+                mock.patch.object(browser, "_get_cookie", side_effect=get_cookie), \
                 mock.patch.object(browser, "log") as log, \
                 mock.patch.object(browser.time, "sleep"):
-            try:
-                outcome = browser._try_login("chrome.exe", 300, cancel, progress)
-            except browser.BrowserError as e:
-                outcome = e
+            outcome = browser._try_login("chrome.exe", 300, cancel, progress)
         return outcome, texts, [str(c.args[0]) for c in log.call_args_list]
 
-    def test_registration_page_is_sent_back_to_login_once_and_login_continues(self):
-        tab = _Tab(bounces=1)  # Roblox landet einmal auf der Registrierung
-        outcome, texts, logged = self._run(tab, [None, None, "c"])
+    def test_click_on_registration_is_not_overridden(self):
+        tab = _Tab()
+        # Der Nutzer klickt auf „Registrieren“ und meldet sich danach trotzdem an.
+        steps = [lambda t: setattr(t, "url", _SIGNUP), None, "c"]
+        outcome, texts, logged = self._run(tab, steps)
         self.assertEqual(outcome, "c")
-        self.assertEqual(tab.navigations, [browser.LOGIN_URL, browser.LOGIN_URL])
-        self.assertTrue(any("Registrierungsseite erkannt, zurueck zur Anmeldung (1/3)" in m for m in logged))
-        self.assertNotIn(browser.SIGNUP_HINT, texts)
-
-    def test_registration_that_keeps_coming_back_gets_a_hint_after_three_tries(self):
-        tab = _Tab(bounces=99)  # Roblox schickt die Anmeldung immer wieder zur Registrierung
-        outcome, texts, logged = self._run(tab, [], stop_at_hint=True)
-        self.assertIsInstance(outcome, browser.BrowserError)
-        self.assertEqual(str(outcome), "Abgebrochen")
-        self.assertEqual(tab.navigations, [browser.LOGIN_URL] * (1 + browser.SIGNUP_BACKS))
+        self.assertEqual(tab.navigations, [browser.LOGIN_URL])  # nur der Start, keine Weiterleitung
         self.assertIn(browser.SIGNUP_HINT, texts)
-        self.assertEqual(sum("Registrierungsseite erkannt" in m for m in logged), browser.SIGNUP_BACKS)
+        self.assertEqual(sum("Registrierungsseite angezeigt" in m for m in logged), 1)
 
-    def test_login_page_is_left_alone(self):
-        tab = _Tab(bounces=0)
-        outcome, _texts, logged = self._run(tab, ["c"])
+    def test_hint_gives_way_to_the_login_prompt_when_the_login_page_returns(self):
+        tab = _Tab()
+        steps = [lambda t: setattr(t, "url", _SIGNUP), lambda t: setattr(t, "url", browser.LOGIN_URL), "c"]
+        outcome, texts, _logged = self._run(tab, steps)
+        self.assertEqual(outcome, "c")
+        i = texts.index(browser.SIGNUP_HINT)
+        self.assertIn(browser.LOGIN_PROMPT, texts[i + 1:])
+
+    def test_login_page_gets_no_hint(self):
+        tab = _Tab()
+        outcome, texts, logged = self._run(tab, ["c"])
         self.assertEqual(outcome, "c")
         self.assertEqual(tab.navigations, [browser.LOGIN_URL])
+        self.assertNotIn(browser.SIGNUP_HINT, texts)
         self.assertFalse(any("Registrierung" in m for m in logged))
 
 
