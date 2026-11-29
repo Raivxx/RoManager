@@ -10,6 +10,7 @@ from ram import __version__
 
 from . import common, motion
 from .common import button, confirm, wait_job
+from .dialogs import UpdateDialog
 from .tutorial import Tour, maybe_show
 from .theme import ACCENT_HEX, LEGEND, TEAL, build_style
 
@@ -87,6 +88,7 @@ class MainWindow(QMainWindow):
         self.last_activity = time.time()
         self._update_jid = None
         self._update_manual = False
+        self.pending_update = None  # eine gefundene, noch nicht installierte Version (zeigt die Werkzeuge-Karte)
         self.tour = None
         self.is_locked = False  # True, solange die Passwort-Abfrage offen ist
         QTimer.singleShot(4000, self._auto_check_updates)  # wie die Tk-Version: kurz nach dem Start
@@ -501,19 +503,16 @@ class MainWindow(QMainWindow):
                 self.toast(res.get("error") or "Update-Prüfung fehlgeschlagen", "error", 7000)
             return
         if res.get("current"):
+            self.pending_update = None
             if manual:
                 self.toast(f"Du hast die aktuelle Version ({res.get('version', __version__)})", "ok")
             return
         self.offer_update(res)
 
     def offer_update(self, rel):
-        if not self.bridge.store.settings.get("auto_update"):
-            notes = rel.get("notes") or "Keine Hinweise im Release."
-            text = (f"Version {rel['version']} ist verfügbar (du hast {__version__}).\n\n{notes}\n\n"
-                    "Jetzt laden und installieren? Accounts und Einstellungen bleiben erhalten, "
-                    "das Programm startet danach neu.")
-            if not confirm(self, "Update verfügbar", text, "Installieren", "Später"):
-                return
+        self.pending_update = rel  # bleibt in den Werkzeugen sichtbar, auch wenn man „Später“ wählt
+        if not self.bridge.store.settings.get("auto_update") and not UpdateDialog(self, rel).exec():
+            return
         res = self.bridge.update_install()
         if not res.get("job"):
             self.toast(res.get("error", "Update nicht möglich"), "error", 8000)

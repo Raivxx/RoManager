@@ -1,9 +1,13 @@
 """Die übrigen Seiten: Spiele, Server, Verlauf, AFK-Modus, Grafik, Werkzeuge und Einstellungen."""
+import webbrowser
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea,
                                QSlider, QSpinBox, QVBoxLayout, QWidget)
+
+from ram import __version__, updater
 
 from . import common, motion
 from .common import Switch, ask_form, button, caption, confirm, hbox, num, wait_job
@@ -818,7 +822,7 @@ class ToolsPage(BasePage):
             ("Verlauf leeren", "Löscht die Liste der letzten Starts.", self.clear_history, "quiet"),
             ("Protokoll öffnen", "Die Log-Datei des Managers.", lambda: self.open_target("log"), "quiet"),
             ("Tutorial", "Die Einführung noch einmal anzeigen.", lambda: maybe_show(self.win, force=True), "quiet"),
-            ("Auf Updates prüfen", "Sucht im GitHub-Repo nach einer neueren Version und installiert sie nach Rückfrage.", lambda: self.win.check_updates(manual=True), "primary", "updates"),
+            ("Programm-Updates", "Sucht im GitHub-Repository nach einer neueren Version und installiert sie nach Rückfrage.", lambda: self.win.check_updates(manual=True), "primary", "updates"),
         ]
         self.buttons = []
 
@@ -839,6 +843,9 @@ class ToolsPage(BasePage):
             title, desc, fn, kind = spec[0], spec[1], spec[2], spec[3]
             flag = spec[4] if len(spec) > 4 else None
             disabled = (flag == "win" and not st.get("windows")) or (flag == "updates" and not st.get("updates"))
+            if flag == "updates":
+                desc = (f"Installiert ist Version {__version__}. {desc}" if st.get("updates")
+                        else "Updates gibt es nur in der Windows-Version.")
             card = panel()
             col = QVBoxLayout(card)
             col.setContentsMargins(16, 14, 16, 14)
@@ -849,8 +856,13 @@ class ToolsPage(BasePage):
             d.setProperty("role", "muted")
             col.addWidget(t)
             col.addWidget(d)
+            pending = getattr(self.win, "pending_update", None)
+            if flag == "updates" and pending and st.get("updates"):
+                badge = QLabel(f"Version {pending.get('version', '')} verfügbar")
+                badge.setProperty("role", "badge")
+                col.addWidget(badge, 0, Qt.AlignLeft)
             col.addStretch(1)
-            b = button("Öffnen", kind)
+            b = button("Nach Updates suchen" if flag == "updates" else "Öffnen", kind)
             if kind == "primary":
                 b.setObjectName("primary")
             elif kind == "danger":
@@ -858,8 +870,13 @@ class ToolsPage(BasePage):
             b.setEnabled(not disabled and fn is not None)
             if fn is not None:
                 b.clicked.connect(fn)
-            col.addWidget(b, 0, Qt.AlignLeft)
             self.buttons.append(b)
+            if flag == "updates":
+                repo = button("GitHub-Repository")
+                repo.clicked.connect(lambda: webbrowser.open(updater.repo_url()))
+                col.addLayout(hbox(b, repo, stretch_last=True))
+            else:
+                col.addWidget(b, 0, Qt.AlignLeft)
             self.tiles.addWidget(card, i // 3, i % 3)
 
     def backup_export(self):

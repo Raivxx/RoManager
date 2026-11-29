@@ -1,9 +1,13 @@
-"""Dialoge: Konto hinzufügen (Auswahl, Cookie, Browser), Import, Ersteinrichtung."""
-from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QPlainTextEdit, QRadioButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
-                               QAbstractItemView)
+"""Dialoge: Konto hinzufügen (Auswahl, Cookie, Browser), Import, Ersteinrichtung und Update-Hinweis."""
+import webbrowser
 
-from .common import Switch, button, copy_text, wait_job
+from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+                               QPlainTextEdit, QRadioButton, QTableWidget, QTableWidgetItem, QTextBrowser,
+                               QVBoxLayout, QAbstractItemView)
+
+from ram import __version__, updater
+
+from .common import Switch, button, caption, copy_text, wait_job
 
 
 def _err_label():
@@ -134,6 +138,48 @@ class CookieDialog(QDialog):
             return
         self.win.toast(f"{res.get('username', 'Konto')} hinzugefügt")
         self.accept()
+
+
+# ---------- Update ----------
+class UpdateDialog(QDialog):
+    """Hinweis auf eine neue Version: was sie bringt, wo sie steht, und ob sie jetzt installiert werden soll."""
+
+    def __init__(self, win, rel):
+        super().__init__(win)
+        self.setWindowTitle("Update verfügbar")
+        self.setMinimumWidth(560)
+        col = QVBoxLayout(self)
+        col.setSpacing(12)
+        col.addLayout(_heading(self, f"Version {rel['version']} ist verfügbar",
+                               f"Du hast {__version__}. Accounts, Cookies und Einstellungen bleiben erhalten. "
+                               "Das Programm startet nach der Installation neu."))
+        col.addWidget(caption("Was ist neu", "section"))
+        notes = QTextBrowser()
+        notes.setOpenExternalLinks(True)
+        notes.setMarkdown(rel.get("notes") or updater.NO_NOTES)
+        notes.setMinimumHeight(170)
+        notes.setMaximumHeight(330)
+        col.addWidget(notes)
+        links = QHBoxLayout()
+        repo = button("Repository auf GitHub")
+        repo.clicked.connect(lambda: webbrowser.open(rel.get("repo") or updater.repo_url()))
+        links.addWidget(repo)
+        if rel.get("page"):
+            page = button("Release-Seite")
+            page.clicked.connect(lambda: webbrowser.open(rel["page"]))
+            links.addWidget(page)
+        links.addStretch(1)
+        col.addLayout(links)
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        later = button("Später")
+        later.clicked.connect(self.reject)
+        now = button("Jetzt installieren", "primary")
+        now.setDefault(True)
+        now.clicked.connect(self.accept)
+        actions.addWidget(later)
+        actions.addWidget(now)
+        col.addLayout(actions)
 
 
 # ---------- Import ----------
