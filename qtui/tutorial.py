@@ -42,7 +42,7 @@ STEPS = [
     {"wait": "tools", "title": "Werkzeuge – jetzt du",
      "text": "Klick auf „Werkzeuge“. Dort sind Backups, Import, Export und Wartung.", "target": "nav:tools"},
     {"page": "settings", "title": "Einstellungen",
-     "text": "Hier findest du Akzentfarbe, Tastenkürzel, Schnellstart, Sicherheit und Netzwerk. Alles lässt sich "
+     "text": "Hier findest du Akzentfarbe, Bewegung, Schriftgröße, Tastenkürzel, Sicherheit und Netzwerk. Alles lässt sich "
              "jederzeit ändern."},
     {"title": "Fertig",
      "text": "Das war der Rundgang. Du findest ihn jederzeit unter Werkzeuge wieder."},

@@ -2,16 +2,20 @@
 Zahlen- und Zeitformat. Alle Aufrufe gehen direkt an die Brücke (ram/bridge*.py)."""
 import time
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRect, QRectF, QSize, Qt, QThread
+from PySide6.QtCore import QEasingCurve, QRect, QRectF, QSize, Qt, QThread, QVariantAnimation
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
-                               QGraphicsOpacityEffect, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+                               QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
                                QProgressDialog, QPushButton, QSpinBox, QVBoxLayout, QHBoxLayout)
+
+from . import motion
 
 
 class Switch(QAbstractButton):
-    """Schalter mit Regler: an = Akzentfarbe, aus = grau. Verhält sich wie eine Checkbox (toggled, setChecked)."""
+    """Schalter mit Regler: an = Akzentfarbe, aus = grau. Verhält sich wie eine Checkbox (toggled, setChecked).
+    Beim Umschalten gleitet der Regler; die Stärke kommt aus der Einstellung „Bewegung“."""
     TRACK_W, TRACK_H, GAP, MAX_TEXT_W = 40, 22, 10, 460
+    OFF_COLOR = "#2a333d"
 
     def __init__(self, text="", parent=None):
         super().__init__(parent)
@@ -19,6 +23,27 @@ class Switch(QAbstractButton):
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
+        self._pos = 0.0  # Stand des Reglers: 0 = aus, 1 = an
+        self._anim = QVariantAnimation(self)
+        self._anim.valueChanged.connect(self._on_anim)
+        self.toggled.connect(self._animate)
+
+    def _animate(self, on):
+        target = 1.0 if on else 0.0
+        self._anim.stop()
+        if not motion.enabled() or not self.isVisible():
+            self._pos = target
+            self.update()
+            return
+        self._anim.setDuration(motion.ms(170))
+        self._anim.setStartValue(self._pos)
+        self._anim.setEndValue(target)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.start()
+
+    def _on_anim(self, value):
+        self._pos = float(value)
+        self.update()
 
     def _text_w(self):
         return min(self.fontMetrics().horizontalAdvance(self.text()), self.MAX_TEXT_W) if self.text() else 0
@@ -36,7 +61,6 @@ class Switch(QAbstractButton):
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        on = self.isChecked()
         alpha = 1.0 if self.isEnabled() else 0.45
         y = (self.height() - self.TRACK_H) / 2
         track = QRectF(0, y, self.TRACK_W, self.TRACK_H)
@@ -47,10 +71,10 @@ class Switch(QAbstractButton):
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(track.adjusted(-3, -3, 3, 3), (self.TRACK_H + 6) / 2, (self.TRACK_H + 6) / 2)
         p.setPen(Qt.NoPen)
-        p.setBrush(accent if on else QColor("#2a333d"))
+        p.setBrush(_mix(QColor(self.OFF_COLOR), accent, self._pos))
         p.drawRoundedRect(track, self.TRACK_H / 2, self.TRACK_H / 2)
         d = self.TRACK_H - 6
-        x = self.TRACK_W - d - 3 if on else 3
+        x = 3 + (self.TRACK_W - d - 6) * self._pos
         p.setBrush(QColor("#f4f8fa"))
         p.drawEllipse(QRectF(x, y + 3, d, d))
         if self.text():
@@ -60,23 +84,15 @@ class Switch(QAbstractButton):
         p.end()
 
 
+def _mix(a, b, t):
+    """Mischt zwei Farben: t = 0 ergibt a, t = 1 ergibt b."""
+    return QColor(int(a.red() + (b.red() - a.red()) * t), int(a.green() + (b.green() - a.green()) * t),
+                  int(a.blue() + (b.blue() - a.blue()) * t))
+
+
 def fade_in(widget, ms=180):
-    """Blendet ein Widget sanft ein. Danach wird der Effekt entfernt, damit der Text scharf bleibt.
-    Ein laufender Einblend-Vorgang desselben Widgets wird vorher beendet."""
-    old = getattr(widget, "_fade_anim", None)
-    if old is not None:
-        old.stop()
-    eff = QGraphicsOpacityEffect(widget)
-    widget.setGraphicsEffect(eff)
-    anim = QPropertyAnimation(eff, b"opacity", widget)
-    anim.setDuration(ms)
-    anim.setStartValue(0.0)
-    anim.setEndValue(1.0)
-    anim.setEasingCurve(QEasingCurve.OutCubic)
-    anim.finished.connect(lambda: widget.setGraphicsEffect(None))
-    widget._fade_anim = anim
-    anim.start()
-    return anim
+    """Blendet ein Widget sanft ein. Die Dauer kommt aus der Einstellung „Bewegung“; bei „Aus“ sofort."""
+    return motion.fade(widget, 0.0, 1.0, motion.ms(ms))
 
 
 def num(n) -> str:

@@ -1,4 +1,5 @@
 """Aussehen der Qt-Oberfläche: dieselben Farben wie der Prototyp (webui/styles.css)."""
+import re
 
 BG = "#090c11"
 SIDE = "#0b0e13"
@@ -21,9 +22,9 @@ LEGEND = [("ungültig", RED), ("alt", "#ff9248"), ("gestartet", AMBER), ("online
 # Akzentfarben wie in der Tk-Oberfläche (ram/theme.py); Namen kommen aus ram/schema.py.
 ACCENT_HEX = {"Türkis": "#20b9d2", "Blau": "#4c8dff", "Violett": "#7c6cff", "Grün": "#34c77b", "Pink": "#ff5c9a", "Orange": "#ff9248", "Rot": "#ef5350"}
 
-def build_style(accent="Türkis"):
+def build_style(accent="Türkis", scale=1.0):
     teal = ACCENT_HEX.get(accent, TEAL)
-    return f"""
+    css = f"""
 * {{ font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 12px; color: {TEXT}; }}
 QMainWindow, QDialog, #shell, #page {{ background: {BG}; }}
 QWidget#sidebar {{ background: {SIDE}; border-right: 1px solid {LINE_SOFT}; }}
@@ -99,7 +100,7 @@ QToolButton#tool::menu-indicator {{ image: none; width: 0; }}
 QWidget#navbar {{ background: {BG}; border-bottom: 1px solid {LINE_SOFT}; }}
 QPushButton#navtab {{ background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px 12px; color: {MUTED}; }}
 QPushButton#navtab:hover {{ color: {TEXT}; }}
-QPushButton#navtab:checked {{ color: {TEXT}; border-bottom: 2px solid {teal}; }}
+QPushButton#navtab:checked {{ color: {TEXT}; border-bottom: 2px solid transparent; }}
 
 QScrollArea {{ background: transparent; border: 0; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
@@ -114,7 +115,23 @@ QMenu {{ background: {PANEL_HI}; border: 1px solid {LINE}; border-radius: 9px; p
 QMenu::item {{ padding: 7px 18px; border-radius: 6px; }}
 QMenu::item:selected {{ background: rgba(72,214,189,.14); }}
 QMenu::separator {{ height: 1px; background: {LINE}; margin: 4px 6px; }}
-QToolTip {{ background: {PANEL_HI}; color: {TEXT}; border: 1px solid {LINE}; }}
+QToolTip {{ background: {PANEL_HI}; color: {TEXT}; border: 1px solid {LINE}; padding: 5px 8px; }}
+QLabel[role="hint"] {{ color: {MUTED}; font-size: 11px; }}
+QLabel[role="rowtitle"] {{ font-weight: 600; }}
+QFrame[role="savebar"] {{ background: {PANEL_HI}; border: 1px solid {LINE}; border-radius: 12px; }}
+QFrame[role="vsep"] {{ background: {LINE}; border: 0; max-width: 1px; min-width: 1px; }}
+QFrame#navIndicator {{ background: {teal}; border: 0; border-radius: 1px; }}
+QLineEdit:hover, QComboBox:hover {{ border-color: #36414d; }}
+QScrollBar::handle:vertical:hover {{ background: #3a4550; }}
 """
+    return _scale_fonts(css, scale)
+
+
+def _scale_fonts(css, scale):
+    """Schriftgrößen in Pixeln mit dem Faktor aus der Einstellung „Schriftgröße“ umrechnen."""
+    if abs(scale - 1.0) < 0.001:
+        return css
+    return re.sub(r"font-size: (\d+)px", lambda m: f"font-size: {max(9, round(int(m.group(1)) * scale))}px", css)
+
 
 STYLE = build_style()

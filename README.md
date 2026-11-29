@@ -31,6 +31,13 @@ Geht die EXE sofort wieder zu bzw. bleibt ein schwarzes Fenster offen: `build-de
 
 Dieses Projekt basiert auf [niccsprojects/Roblox-Account-Manager](https://github.com/niccsprojects/Roblox-Account-Manager), das unter GPL-3.0 steht. Auch diese Version steht unter GPL-3.0. Der Quellcode ist öffentlich, die Lizenzdatei `LICENSE` gehört ins Repo.
 
+## Neu in 2.14: Bewegung und aufgeräumte Einstellungen
+
+- Mehr Bewegung: Seiten gleiten beim Wechsel herein, der Unterstrich unter dem Reiter wandert zum neuen Reiter, Schalter und Meldungen gleiten ein. Unter Einstellungen → Oberfläche → Bewegung wählst du Normal, Dezent oder Aus.
+- Einstellungen neu gegliedert: jeder Bereich steht auf einer eigenen Karte. Die Suche findet eine Einstellung in allen Bereichen. Gespeichert wird über eine Leiste unten, die nur bei Änderungen erscheint und deren Anzahl zeigt. Ungespeicherte Änderungen bleiben erhalten, wenn du kurz zu einer anderen Seite wechselst.
+- Neu: Schriftgröße (Klein, Normal, Groß), Dauer der Meldungen, Fenster beim Start maximieren, Sortierung beim Start und eine Rückfrage vor „Alle starten“.
+- Die Kategorie „Schnellstart“ ist entfernt, weil es den Knopf dafür nicht mehr gibt.
+
 ## Neu in 2.8: Design, Icon und Ersteinrichtung
 
 - Neues Icon für die App (Fenster, Taskleiste, Installer, Startmenü).

@@ -67,8 +67,10 @@ DEFAULT_SETTINGS = {
     "key_new": "Ctrl+N",
     "key_check": "F5",
     "key_launch": "Return",
-    "quick_place": "",
-    "quick_scope": "favorites",
+    "ui_motion": "normal",
+    "start_maximized": False,
+    "default_sort": "Name",
+    "confirm_start_all": False,
     "notify_expired": True,
     "gfx": {"enabled": False, "active": {}, "custom": {}, "managed": [], "user_presets": {}},
 }

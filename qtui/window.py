@@ -1,5 +1,4 @@
 """Hauptfenster der Qt-Oberfläche: Seitenleiste, Kopfzeile, Sperrbildschirm und der gemeinsame Startablauf."""
-import re
 import time
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
@@ -9,8 +8,8 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QFrame, 
 
 from ram import __version__
 
-from . import common
-from .common import button, confirm, fade_in, wait_job
+from . import common, motion
+from .common import button, confirm, wait_job
 from .tutorial import Tour
 from .theme import ACCENT_HEX, LEGEND, TEAL, build_style
 
@@ -93,6 +92,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Roblox Account Manager")
         self.resize(1180, 760)
         self.setMinimumSize(980, 640)
+        if self.bridge.store.settings.get("start_maximized"):
+            self.setWindowState(self.windowState() | Qt.WindowMaximized)
 
         self.root = QStackedWidget()
         self.setCentralWidget(self.root)
@@ -121,7 +122,7 @@ class MainWindow(QMainWindow):
         self.toast_label.hide()
         self.toast_timer = QTimer(self)
         self.toast_timer.setSingleShot(True)
-        self.toast_timer.timeout.connect(self.toast_label.hide)
+        self.toast_timer.timeout.connect(self._hide_toast)
 
         self.afk_timer = QTimer(self)
         self.afk_timer.timeout.connect(self.poll_afk)
@@ -155,6 +156,13 @@ class MainWindow(QMainWindow):
         b.setToolTip(tip)
         b.setCheckable(checkable)
         return b
+
+    def _vsep(self):
+        """Senkrechte Trennlinie zwischen zwei Gruppen der Kopfleiste."""
+        line = QFrame()
+        line.setProperty("role", "vsep")
+        line.setFixedSize(1, 22)
+        return line
 
     def _build_shell(self):
         col = QVBoxLayout(self.shell)
@@ -201,6 +209,7 @@ class MainWindow(QMainWindow):
         add_menu.addAction("Aktivität aktualisieren", self.accounts.presence_refresh)
         self.add_btn.setMenu(add_menu)
         th.addWidget(self.add_btn)
+        th.addWidget(self._vsep())
         self.start_btn = button("Starten", "primary")
         self.start_btn.setEnabled(False)  # nur mit Auswahl aktiv, siehe update_status
         self.start_btn.clicked.connect(self.accounts.start_selected)
@@ -209,6 +218,7 @@ class MainWindow(QMainWindow):
         self.start_all_btn.setToolTip("Startet alle gültigen Konten")
         self.start_all_btn.clicked.connect(self.accounts.start_all)
         th.addWidget(self.start_all_btn)
+        th.addWidget(self._vsep())
         lock = button("Sperren")
         lock.clicked.connect(self.lock_now)
         th.addWidget(lock)
@@ -232,6 +242,7 @@ class MainWindow(QMainWindow):
             self.nav_buttons[name] = b
             nrow.addWidget(b)
         nrow.addStretch(1)
+        self.underline = motion.Underline(nav)
         col.addWidget(nav)
 
         self.stack = QStackedWidget()
@@ -282,13 +293,41 @@ class MainWindow(QMainWindow):
     def goto(self, name):
         if name not in self.pages:
             name = "accounts"
-        self.stack.setCurrentWidget(self.pages[name])
+        page = self.pages[name]
+        prev = self.stack.currentWidget()
+        changed = prev is not page
+        direction = self._direction(prev, name) if changed else 0
+        self.stack.setCurrentWidget(page)
         if name in self.nav_buttons:
             self.nav_buttons[name].setChecked(True)
-        self.pages[name].show_page()
-        fade_in(self.pages[name])
+        page.show_page()
+        animate = changed and self.isVisible()
+        if animate:
+            motion.enter_page(page, direction)
+        self._place_underline(animate)
         if self.tour is not None:
             self.tour.on_nav(name)
+
+    def _direction(self, prev, name):
+        """Richtung des Seitenwechsels: +1, wenn der neue Reiter rechts vom bisherigen steht, sonst -1."""
+        prev_name = next((n for n, p in self.pages.items() if p is prev), None)
+        if prev_name not in VIEWS or name not in VIEWS:
+            return 0
+        return 1 if VIEWS.index(name) > VIEWS.index(prev_name) else -1
+
+    def _place_underline(self, animate=False):
+        """Unterstrich unter den aktuellen Reiter setzen; mit animate gleitet er dorthin."""
+        if not hasattr(self, "underline") or not hasattr(self, "stack"):
+            return
+        cur = self.stack.currentWidget()
+        name = next((n for n, p in self.pages.items() if p is cur), None)
+        tab = self.nav_buttons.get(name)
+        if tab is not None:
+            self.underline.place(tab, animate)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        QTimer.singleShot(0, lambda: self._place_underline(False))  # erst nach dem Layout richtig stehen
 
     def refresh(self):
         """Lädt die aktuelle Seite neu, zum Beispiel nach einer Änderung."""
@@ -331,6 +370,8 @@ class MainWindow(QMainWindow):
 
     def unlocked(self):
         self.root.setCurrentWidget(self.shell)
+        apply_settings(QApplication.instance(), self.bridge.store.settings)
+        self.accounts.apply_default_sort()
         self.refresh_state()
         self.goto(self.prefs.get("start_page") or "accounts")
 
@@ -384,7 +425,7 @@ class MainWindow(QMainWindow):
         self.tour = Tour(self)
         self.tour.start()
 
-    # ---------- Einstellungen, Schnellstart, Prüfergebnis ----------
+    # ---------- Einstellungen und Prüfergebnis ----------
     def bind_shortcuts(self):
         s = self.bridge.store.settings
         for sc in self._shortcuts:
@@ -401,23 +442,9 @@ class MainWindow(QMainWindow):
         self.accounts.bind_keys()
 
     def settings_changed(self):
-        """Nach dem Speichern der Einstellungen: Akzentfarbe und Tastenkürzel gleich übernehmen."""
-        apply_style(QApplication.instance(), self.bridge.store.settings.get("accent", "Türkis"))
+        """Nach dem Speichern: Bewegung, Schrift, Akzentfarbe und Tastenkürzel gleich übernehmen."""
+        apply_settings(QApplication.instance(), self.bridge.store.settings)
         self.bind_shortcuts()
-
-    def quick_start(self):
-        s = self.bridge.store.settings
-        place = _place_id(s.get("quick_place"))
-        if not place:
-            self.toast("Lege zuerst unter Einstellungen → Schnellstart ein Spiel fest", "warn", 6000)
-            return self.goto("settings")
-        pool = [a for a in self.bridge.store.accounts if a.get("status") == "ok"]
-        if s.get("quick_scope") == "favorites":
-            pool = [a for a in pool if a.get("favorite")]
-        uids = [a["user_id"] for a in pool]
-        if not uids:
-            return self.toast("Keine passenden gültigen Accounts für den Schnellstart", "warn", 6000)
-        self.start_accounts(uids, place)
 
     def _check_report_tick(self):
         rep = self.bridge.check_report or {}
@@ -499,17 +526,29 @@ class MainWindow(QMainWindow):
         lbl.style().polish(lbl)
         lbl.setText(text)
         lbl.adjustSize()
-        lbl.move(max(12, (self.width() - lbl.width()) // 2), 108)
+        x, y = self._toast_pos(lbl)
         lbl.show()
         lbl.raise_()
-        self.toast_timer.start(ms or (6000 if kind in ("warn", "error") else 3200))
+        motion.toast_in(lbl, x, y)
+        if not ms:
+            base = int(self.bridge.store.settings.get("toast_ms") or 3200)
+            ms = max(base, 6000) if kind in ("warn", "error") else base  # Warnungen bleiben mindestens 6 Sekunden
+        self.toast_timer.start(ms)
+
+    def _toast_pos(self, lbl):
+        return max(12, (self.width() - lbl.width()) // 2), 108
+
+    def _hide_toast(self):
+        motion.toast_out(self.toast_label, self.toast_label.hide)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if self.tour is not None:
             self.tour.sync()
+        self._place_underline(False)
         if self.toast_label.isVisible():
-            self.toast_label.move(max(12, (self.width() - self.toast_label.width()) // 2), 108)
+            x, y = self._toast_pos(self.toast_label)
+            self.toast_label.move(x, y)
 
     # ---------- Starten ----------
     def start_accounts(self, uids, place=None, job="", data="", name=""):
@@ -570,12 +609,22 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
-def apply_style(app, accent="Türkis"):
+def apply_style(app, accent="Türkis", scale=1.0):
     app.setStyle("Fusion")
-    app.setStyleSheet(build_style(accent))
+    app.setStyleSheet(build_style(accent, scale))
     pal = app.palette()
     pal.setColor(QPalette.Highlight, QColor(ACCENT_HEX.get(accent, TEAL)))  # Schalter und Auswahl nehmen die Akzentfarbe
     app.setPalette(pal)
+
+
+def apply_settings(app, settings):
+    """Alles, was die Einstellungen aussehen lässt: Stärke der Bewegung, Akzentfarbe und Schriftgröße."""
+    motion.set_level(settings.get("ui_motion", "normal"))
+    try:
+        scale = min(1.4, max(0.8, float(settings.get("font_scale", 1.0))))
+    except (TypeError, ValueError):
+        scale = 1.0
+    apply_style(app, settings.get("accent", "Türkis"), scale)
 
 
 def caption_label(text):
@@ -584,7 +633,3 @@ def caption_label(text):
     return lbl
 
 
-def _place_id(text):
-    """Spiel-ID aus einer Zahl oder einem Roblox-Link (…/games/123456/…)."""
-    m = re.search(r"(\d{4,})", text or "")
-    return m.group(1) if m else ""

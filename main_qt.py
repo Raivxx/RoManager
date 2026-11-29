@@ -15,11 +15,11 @@ def main():
     from PySide6.QtCore import QTimer
     from qtui.dialogs import SetupDialog
     from qtui.tutorial import maybe_show
-    from qtui.window import MainWindow, apply_style
+    from qtui.window import MainWindow, apply_settings
 
     store = Store()
     app = QApplication(sys.argv)
-    apply_style(app, store.settings.get("accent", "Türkis"))
+    apply_settings(app, store.settings)
 
     first_run = not os.path.exists(store.settings_file) and not os.path.exists(store.data_file)
     locked, load_error = False, ""

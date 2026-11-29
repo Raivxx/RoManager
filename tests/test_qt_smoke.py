@@ -81,8 +81,9 @@ class QtShellTest(unittest.TestCase):
             if name == "qtui" or name.startswith("qtui.") or name.startswith("PySide6"):
                 del sys.modules[name]
         _install_stub()
-        global qtui_window, qtui_accounts, qtui_pages, qtui_common, qtui_dialogs, qtui_tutorial, Bridge, Store, StorageError
+        global qtui_window, qtui_accounts, qtui_pages, qtui_common, qtui_dialogs, qtui_tutorial, qtui_motion, Bridge, Store, StorageError
         from qtui import common as qtui_common, dialogs as qtui_dialogs, tutorial as qtui_tutorial
+        from qtui import motion as qtui_motion
         from qtui import accounts as qtui_accounts, pages as qtui_pages, window as qtui_window
         from ram.bridge import Bridge
         from ram.storage import Store, StorageError
@@ -188,29 +189,81 @@ class QtShellTest(unittest.TestCase):
             win._poll_update()
         offer.assert_called_once()
 
+    def test_motion_levels_scale_durations(self):
+        try:
+            qtui_motion.set_level("aus")
+            self.assertFalse(qtui_motion.enabled())
+            self.assertEqual(qtui_motion.ms(200), 0)
+            self.assertEqual(qtui_motion.shift(), 0)
+            qtui_motion.set_level("dezent")
+            self.assertTrue(qtui_motion.enabled())
+            self.assertEqual(qtui_motion.ms(200), 100)
+            self.assertEqual(qtui_motion.shift(), 6)
+            qtui_motion.set_level("normal")
+            self.assertEqual(qtui_motion.ms(200), 200)
+            qtui_motion.set_level("wild")
+            self.assertEqual(qtui_motion.level(), "normal")
+        finally:
+            qtui_motion.set_level("normal")
 
-    def test_quick_start_without_place_asks_for_settings(self):
+    def test_motion_fade_without_duration_finishes_at_once(self):
+        widget = mock.Mock()
+        done = []
+        qtui_motion.fade(widget, 0.0, 1.0, 0, on_done=lambda: done.append(True))
+        self.assertEqual(done, [True])
+        widget.setGraphicsEffect.assert_called_once_with(None)
+
+    def test_apply_settings_sets_motion_and_font_size(self):
+        app = mock.Mock()
+        try:
+            qtui_window.apply_settings(app, {"ui_motion": "aus", "font_scale": 1.15, "accent": "Blau"})
+            self.assertEqual(qtui_motion.level(), "aus")
+            self.assertIn("font-size: 14px", app.setStyleSheet.call_args[0][0])
+            qtui_window.apply_settings(app, {"ui_motion": "wild", "font_scale": "kaputt"})
+            self.assertEqual(qtui_motion.level(), "normal")
+            self.assertIn("font-size: 12px", app.setStyleSheet.call_args[0][0])
+        finally:
+            qtui_motion.set_level("normal")
+
+    def test_start_all_asks_only_when_setting_is_on(self):
         bridge = self._bridge()
         win = self._window(bridge)
-        bridge.store.settings["quick_place"] = ""
-        with mock.patch.object(win, "toast") as toast, mock.patch.object(win, "start_accounts") as start:
-            win.quick_start()
-        toast.assert_called()
+        page = win.accounts
+        page.refresh()
+        bridge.store.settings["confirm_start_all"] = True
+        with mock.patch.object(qtui_accounts, "confirm", return_value=False) as ask, \
+                mock.patch.object(win, "start_accounts") as start:
+            page.start_all()
+        ask.assert_called_once()
         start.assert_not_called()
+        bridge.store.settings["confirm_start_all"] = False
+        with mock.patch.object(qtui_accounts, "confirm", return_value=False) as ask, \
+                mock.patch.object(win, "start_accounts") as start:
+            page.start_all()
+        ask.assert_not_called()
+        start.assert_called_once()
 
-    def test_quick_start_uses_place_from_link_and_favorites(self):
-        bridge = self._bridge()
-        win = self._window(bridge)
-        bridge.store.settings["quick_place"] = "https://www.roblox.com/games/123456789/Name"
-        bridge.store.settings["quick_scope"] = "favorites"
-        with mock.patch.object(win, "start_accounts") as start:
-            win.quick_start()
-        start.assert_called_once_with([1], "123456789")
+    def test_settings_keep_unsaved_changes_when_switching_pages(self):
+        win = self._window(self._bridge())
+        page = win.pages["settings"]
+        win.goto("settings")
+        page._set("font_scale", 1.15)
+        win.goto("accounts")
+        win.goto("settings")
+        self.assertEqual(page._dirty(), ["font_scale"])
+        page.discard()
+        self.assertEqual(page._dirty(), [])
 
-    def test_place_id_parsing(self):
-        self.assertEqual(qtui_window._place_id("https://www.roblox.com/games/123456789/Name"), "123456789")
-        self.assertEqual(qtui_window._place_id("987654"), "987654")
-        self.assertEqual(qtui_window._place_id("kein Link"), "")
+    def test_settings_search_finds_settings_across_categories(self):
+        win = self._window(self._bridge())
+        page = win.pages["settings"]
+        page.show_page()
+        page.search.text = lambda: "schrift"
+        page.render_category()
+        self.assertIn("font_scale", page.controls)
+        page.search.text = lambda: "gibtesnicht"
+        page.render_category()
+        self.assertEqual(page.controls, {})
 
     def test_tour_walks_all_steps_and_finishes(self):
         win = self._window(self._bridge())

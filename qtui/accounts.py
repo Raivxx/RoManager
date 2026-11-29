@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFram
                                QLabel, QLineEdit, QMenu, QPlainTextEdit, QScrollArea, QToolButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from . import motion
 from .common import button, caption, confirm, copy_text, num, wait_job
 from .theme import LEGEND, MUTED, RED
 
@@ -77,6 +78,7 @@ class AccountsPage(QWidget):
         self.win = win
         self.bridge = win.bridge
         self.reverse = False
+        self._detail_key = None  # Konten im Detailbereich, für die sanfte Blende beim Wechsel
         self.rows = []
         self.stats = {}
         self.prefs = {}
@@ -100,6 +102,7 @@ class AccountsPage(QWidget):
         outer = QHBoxLayout(self)
         outer.setContentsMargins(18, 4, 18, 12)
         outer.setSpacing(14)
+        self.outer = outer  # für den Seitenwechsel (ram/motion: enter_page)
 
         left = QVBoxLayout()
         left.setSpacing(6)
@@ -131,6 +134,7 @@ class AccountsPage(QWidget):
             self.filter.addItem(label, key)
         self.sort = QComboBox()
         self.sort.addItems(SORTS)
+        self.apply_default_sort()
         self.profile = QComboBox()
         for w in (self.filter, self.sort, self.profile):
             w.setParent(self)
@@ -290,6 +294,13 @@ class AccountsPage(QWidget):
 
     def sort_name(self):
         return self.sort.currentText()
+
+    def apply_default_sort(self):
+        """Standard-Sortierung aus den Einstellungen übernehmen (beim Start und nach dem Entsperren)."""
+        idx = self.sort.findText(self.bridge.store.settings.get("default_sort") or "Name")
+        if idx >= 0:
+            self.sort.setCurrentIndex(idx)
+        self._sync_topbar()
 
     def cycle_sort(self):
         self.sort.setCurrentIndex((self.sort.currentIndex() + 1) % self.sort.count())
@@ -486,6 +497,10 @@ class AccountsPage(QWidget):
         sel = self.selected_accounts()
         has, multi = bool(sel), len(sel) > 1
         single = has and not multi
+        key = tuple(a.get("user_id") for a in sel)
+        if key != self._detail_key:  # nur beim Wechsel blenden, nicht bei jeder Aktualisierung
+            self._detail_key = key
+            motion.fade(self.detail, 0.55, 1.0, motion.ms(150))
         self.btn_start.setEnabled(has)
         self.follow_btn.setEnabled(has)
         self.follow.setEnabled(has)
@@ -607,6 +622,9 @@ class AccountsPage(QWidget):
         uids = [a["user_id"] for a in self.rows if a.get("live") != "expired"]
         if not uids:
             return self.win.toast("Keine gültigen Accounts", "warn")
+        if self.bridge.store.settings.get("confirm_start_all") and not confirm(
+                self.win, "Alle starten", f"{len(uids)} gültige Accounts starten?", "Starten", "Abbrechen"):
+            return
         self.win.start_accounts(uids)
 
     def add_account(self):

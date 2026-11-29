@@ -7,6 +7,9 @@ from .afk import KEYS, MODES
 # Akzentfarben (Namen wie in der Tk-Oberfläche, ram/theme.py). Die Qt-Oberfläche hat dieselben Farben.
 ACCENT_NAMES = ["Türkis", "Blau", "Violett", "Grün", "Pink", "Orange", "Rot"]
 
+# Sortierungen der Kontenliste (gleiche Namen wie in ram/bridge.py, SORTS).
+SORT_NAMES = ["Name", "Gruppe", "Robux", "Zuletzt benutzt", "Favoriten zuerst", "Status", "Aktivität"]
+
 # Seiten der Oberfläche, die als Startseite gewählt werden können.
 START_PAGES = [["Konten", "accounts"], ["Spiele", "games"], ["Server", "servers"], ["Verlauf", "history"],
                ["AFK-Modus", "afk"], ["Grafik", "graphics"], ["Werkzeuge", "tools"]]
@@ -28,21 +31,27 @@ _ITEMS = [
         ("notify_expired", "bool", "Warnung bei abgelaufenen Konten", "Meldet sich, wenn eine automatische Prüfung abgelaufene Konten findet.", None, True),
         ("update_check", "bool", "Beim Start nach Updates suchen", "Prüft das GitHub-Repo im Hintergrund.", None, True),
         ("auto_update", "bool", "Updates ohne Rückfrage installieren", "Aus: vorher fragen. Ein Update startet das Programm neu.", None, True),
+        ("start_maximized", "bool", "Fenster beim Start maximieren", "Der Manager öffnet sich über den ganzen Bildschirm.", None, False),
+        ("default_sort", "choice", "Sortierung beim Start", "Wie die Kontenliste sortiert ist, wenn der Manager öffnet.",
+         [[n, n] for n in SORT_NAMES], False),
+        ("confirm_start_all", "bool", "Vor „Alle starten“ nachfragen", "Eine Rückfrage, bevor alle gültigen Accounts auf einmal starten.", None, False),
     ]),
     ("Oberfläche", [
-        ("accent", "choice", "Akzentfarbe", "Farbe für Schaltflächen und Hervorhebungen. Wirkt sofort.",
+        ("accent", "choice", "Akzentfarbe", "Farbe für Schaltflächen und Hervorhebungen. Wirkt nach dem Speichern.",
          [[n, n] for n in ACCENT_NAMES], True),
+        ("font_scale", "choice", "Schriftgröße", "Größe aller Texte. Wirkt nach dem Speichern.",
+         [["Klein", 0.9], ["Normal", 1.0], ["Groß", 1.15]], False),
+        ("ui_motion", "choice", "Bewegung", "Wie stark Seiten, Schalter und Meldungen gleiten. Aus = alles sofort.",
+         [["Normal", "normal"], ["Dezent", "dezent"], ["Aus", "aus"]], False),
+        ("toast_ms", "choice", "Dauer der Meldungen", "Wie lange kurze Hinweise unten im Fenster stehen. "
+                                                       "Warnungen bleiben mindestens 6 Sekunden.",
+         [["Kurz (2 Sek.)", 2000], ["Normal (3,2 Sek.)", 3200], ["Lang (6 Sek.)", 6000]], False),
     ]),
     ("Tastenkürzel", [
         ("key_search", "text", "Schnellsuche", "Zum Beispiel Ctrl+F. Leer = kein Kürzel.", None, True),
         ("key_new", "text", "Konto hinzufügen", "Zum Beispiel Ctrl+N.", None, True),
         ("key_check", "text", "Ausgewählte prüfen", "Zum Beispiel F5.", None, True),
         ("key_launch", "text", "Ausgewählte starten", "Zum Beispiel Return oder Ctrl+R.", None, True),
-    ]),
-    ("Schnellstart", [
-        ("quick_place", "text", "Spiel-ID oder Link", "Das Spiel, das der Schnellstart-Knopf öffnet.", None, True),
-        ("quick_scope", "choice", "Welche Accounts", "Mit welchen Accounts der Schnellstart startet.",
-         [["Nur Favoriten", "favorites"], ["Alle gültigen", "valid"]], True),
     ]),
     ("AFK-Modus", [
         ("afk_autostart", "bool", "Beim Start aktivieren", "Der AFK-Modus läuft sofort nach dem Öffnen des Managers.", None, False),

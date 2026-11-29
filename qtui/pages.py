@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QGridLayout, Q
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea,
                                QSlider, QSpinBox, QVBoxLayout, QWidget)
 
-from . import common
+from . import common, motion
 from .common import Switch, ask_form, button, caption, confirm, hbox, num, wait_job
 from .dialogs import ImportDialog
 from .tutorial import maybe_show
@@ -765,6 +765,7 @@ def _dispose_item(item):
     if item is None:
         return
     if item.widget() is not None:
+        item.widget().hide()  # sofort unsichtbar, damit beim Neuaufbau nichts doppelt stehen bleibt
         item.widget().deleteLater()
     elif item.layout() is not None:
         _clear_layout(item.layout())
@@ -947,26 +948,76 @@ class ToolsPage(BasePage):
 
 
 # ==================== Einstellungen ====================
+CATEGORY_TEXT = {
+    "Allgemein": "Verhalten beim Starten, Prüfen und Speichern.",
+    "Oberfläche": "Farben, Schrift und Bewegung.",
+    "Tastenkürzel": "Kurzbefehle für die Kontenliste. Wirken nach „Speichern“.",
+    "AFK-Modus": "Harmlose Tasten in den Roblox-Fenstern, damit Roblox nicht in den Leerlauf geht.",
+    "Sicherheit": "Verschlüsselung und Schutz der Zwischenablage.",
+    "Netzwerk": "Zeitlimits, Wiederholungen und Proxy für Anfragen an Roblox.",
+    "Roblox": "Welche Roblox-Version gestartet wird.",
+    "Backup & Daten": "Sicherungen und der Datenordner.",
+    "Protokoll": "Was der Manager aufschreibt.",
+}
+
+
+def _divider():
+    line = QFrame()
+    line.setProperty("role", "sep")
+    return line
+
+
+def _padded(widget, left=20, top=12, right=20, bottom=12):
+    box = QWidget()
+    lay = QVBoxLayout(box)
+    lay.setContentsMargins(left, top, right, bottom)
+    lay.addWidget(widget)
+    return box
+
+
 class SettingsPage(BasePage):
     def __init__(self, win):
         super().__init__(win)
-        self.save_btn = button("Speichern", "primary")
-        self.discard_btn = button("Verwerfen")
-        self.outer.addLayout(page_header("Einstellungen", "Änderungen wirken nach „Speichern“", [self.discard_btn, self.save_btn]))
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Einstellungen durchsuchen …")
+        self.search.setClearButtonEnabled(True)
+        self.search.setFixedWidth(250)
+        self.search.textChanged.connect(lambda _t: self.render_category())
+        self.outer.addLayout(page_header("Einstellungen", "Änderungen wirken nach „Speichern“", [self.search]))
+
         body = QHBoxLayout()
         body.setSpacing(22)
         self.cats = QListWidget()
-        self.cats.setFixedWidth(210)
+        self.cats.setFixedWidth(200)
         self.cats.setStyleSheet("QListWidget::item { padding: 9px 12px; border-radius: 8px; }")
         body.addWidget(self.cats)
         self.body_inner = QWidget()
         self.body_col = QVBoxLayout(self.body_inner)
-        self.body_col.setContentsMargins(0, 0, 0, 0)
-        self.body_col.setSpacing(10)
+        self.body_col.setContentsMargins(0, 0, 10, 0)
+        self.body_col.setSpacing(16)
         body.addWidget(scroll_page(self.body_inner), 1)
         self.outer.addLayout(body, 1)
+
+        # Leiste unten: nur sichtbar, wenn etwas geändert, aber noch nicht gespeichert ist
+        self.savebar = QFrame()
+        self.savebar.setProperty("role", "savebar")
+        bar = QHBoxLayout(self.savebar)
+        bar.setContentsMargins(18, 10, 12, 10)
+        bar.setSpacing(10)
+        self.dirty_label = QLabel("")
+        self.dirty_label.setProperty("role", "muted")
+        self.discard_btn = button("Verwerfen")
+        self.save_btn = button("Speichern", "primary")
+        bar.addWidget(self.dirty_label)
+        bar.addStretch(1)
+        bar.addWidget(self.discard_btn)
+        bar.addWidget(self.save_btn)
+        self.savebar.hide()
+        self.outer.addWidget(self.savebar)
+
         self.schema = []
         self.draft = {}
+        self.saved = {}
         self.current = ""
         self.controls = {}
         self.cats.currentRowChanged.connect(self.pick_category)
@@ -974,61 +1025,142 @@ class SettingsPage(BasePage):
         self.discard_btn.clicked.connect(self.discard)
 
     def show_page(self):
-        schema = self.bridge.settings_schema()
+        """Beim Öffnen der Seite. Ungespeicherte Änderungen bleiben, wenn man nur kurz woanders war."""
+        if self.saved and self._dirty():
+            self._render_all()
+            return
+        self.reload()
+
+    def reload(self):
+        """Alle Werte neu aus den Einstellungen laden (nach Speichern, Verwerfen oder Zurücksetzen)."""
         values = self.bridge.settings_values()["values"]
-        self.schema = schema["categories"]
         self.draft = dict(values)
+        self.saved = dict(values)
+        self._render_all()
+
+    def _render_all(self):
+        self.schema = self.bridge.settings_schema()["categories"]
         titles = [c["title"] for c in self.schema]
         keep = self.current if self.current in titles else (titles[0] if titles else "")
         self.cats.blockSignals(True)
         self.cats.clear()
         for t in titles:
             self.cats.addItem(t)
-        self.cats.blockSignals(False)
         self.current = keep
         if titles:
             self.cats.setCurrentRow(titles.index(keep))
-            self.render_category()
+        self.cats.blockSignals(False)
+        self.render_category()
+        self._sync_bar()
 
     def pick_category(self, row):
         if row < 0 or row >= len(self.schema):
             return
         self.current = self.schema[row]["title"]
+        if self.search.text():
+            self.search.blockSignals(True)
+            self.search.clear()
+            self.search.blockSignals(False)
         self.render_category()
+        motion.fade(self.body_inner, 0.0, 1.0, motion.ms(160))
 
     def render_category(self):
         common_clear(self.body_col)
-        cat = next((c for c in self.schema if c["title"] == self.current), None)
-        if not cat:
-            return
         self.controls = {}
-        self.body_col.addWidget(caption(cat["title"], "h2"))
-        for item in cat["items"]:
-            self.body_col.addWidget(self.setting_row(item))
-        self.body_col.addLayout(self.extras(cat["title"]))
+        query = self.search.text().strip().lower()
+        if query:
+            self._render_results(query)
+        else:
+            cat = next((c for c in self.schema if c["title"] == self.current), None)
+            if cat is not None:
+                self._render_card(cat)
         self.body_col.addStretch(1)
 
-    def setting_row(self, r):
+    def _render_card(self, cat):
+        card, col = self._card(cat["title"], CATEGORY_TEXT.get(cat["title"], ""))
+        for item in cat["items"]:
+            col.addWidget(_divider())
+            col.addWidget(self._row(item))
+        actions = self._actions(cat["title"])
+        if actions:
+            col.addWidget(_divider())
+            col.addWidget(self._action_row(actions))
+        self.body_col.addWidget(card)
+
+    def _render_results(self, query):
+        """Suche über alle Bereiche: jede Treffer-Zeile nennt ihren Bereich."""
+        hits = []
+        for cat in self.schema:
+            for item in cat["items"]:
+                blob = f"{item['label']} {item.get('hint', '')} {cat['title']}".lower()
+                if query in blob:
+                    hits.append((cat["title"], item))
+        note = f"{len(hits)} Treffer für „{self.search.text().strip()}“" if hits else ""
+        card, col = self._card("Suchergebnisse", note)
+        if not hits:
+            empty = QLabel("Keine Einstellung passt dazu. Probiere einen anderen Begriff, zum Beispiel Schrift oder Netzwerk.")
+            empty.setProperty("role", "muted")
+            empty.setWordWrap(True)
+            col.addWidget(_padded(empty, 20, 0, 20, 16))
+        for cat_title, item in hits:
+            col.addWidget(_divider())
+            col.addWidget(self._row(item, cat_title))
+        self.body_col.addWidget(card)
+
+    def _card(self, title, text=""):
+        """Karte mit Überschrift. Gibt (Karte, Spalte für die Zeilen) zurück."""
         box = panel()
-        row = QHBoxLayout(box)
-        row.setContentsMargins(16, 12, 16, 12)
+        col = QVBoxLayout(box)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        head = QVBoxLayout()
+        head.setContentsMargins(20, 16, 20, 14)
+        head.setSpacing(3)
+        head.addWidget(caption(title, "h2"))
+        if text:
+            sub = QLabel(text)
+            sub.setProperty("role", "muted")
+            sub.setWordWrap(True)
+            head.addWidget(sub)
+        col.addLayout(head)
+        return box, col
+
+    def _row(self, item, badge=""):
+        """Eine Einstellung: Bezeichnung (mit optionaler Bereichsmarke), Hinweis und Bedienelement."""
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(20, 12, 20, 12)
+        h.setSpacing(20)
         text = QVBoxLayout()
-        label = QLabel(r["label"])
-        label.setProperty("role", "h2")
-        label.setStyleSheet("font-size: 12px; font-weight: 600;")
-        text.addWidget(label)
-        if r.get("hint"):
-            hint = QLabel(r["hint"])
-            hint.setWordWrap(True)
-            hint.setProperty("role", "small")
-            text.addWidget(hint)
-        row.addLayout(text, 1)
+        text.setSpacing(3)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        title = QLabel(item["label"])
+        title.setProperty("role", "rowtitle")
+        title.setWordWrap(True)
+        top.addWidget(title)
+        if badge:
+            tag = QLabel(badge)
+            tag.setProperty("role", "badge")
+            top.addWidget(tag, 0, Qt.AlignVCenter)
+        top.addStretch(1)
+        text.addLayout(top)
+        if item.get("hint"):
+            hint_label = QLabel(item["hint"])
+            hint_label.setProperty("role", "hint")
+            hint_label.setWordWrap(True)
+            text.addWidget(hint_label)
+        h.addLayout(text, 1)
+        h.addWidget(self._control(item), 0, Qt.AlignVCenter)
+        return row
+
+    def _control(self, r):
         key, kind = r["key"], r["kind"]
         v = self.draft.get(key)
         if kind == "bool":
             w = Switch()
             w.setChecked(bool(v))
-            w.toggled.connect(lambda on, k=key: self.draft.__setitem__(k, bool(on)))
+            w.toggled.connect(lambda on, k=key: self._set(k, bool(on)))
         elif kind == "int":
             w = QSpinBox()
             lo, hi = r.get("min", 0), r.get("max", 100000)
@@ -1038,45 +1170,67 @@ class SettingsPage(BasePage):
             except (TypeError, ValueError):
                 w.setValue(lo)
             w.setFixedWidth(120)
-            w.valueChanged.connect(lambda val, k=key: self.draft.__setitem__(k, int(val)))
+            w.valueChanged.connect(lambda val, k=key: self._set(k, int(val)))
         elif kind == "choice":
             w = QComboBox()
-            w.setMinimumWidth(220)
+            w.setMinimumWidth(200)
             for label_text, value in r["choices"]:
                 w.addItem(label_text, value)
-            idx = w.findData(v)
-            w.setCurrentIndex(max(0, idx))
-            w.currentIndexChanged.connect(lambda _i, k=key, c=w: self.draft.__setitem__(k, c.currentData()))
+            w.setCurrentIndex(max(0, w.findData(v)))
+            w.currentIndexChanged.connect(lambda _i, k=key, c=w: self._set(k, c.currentData()))
         else:
             w = QLineEdit(str(v or ""))
-            w.setMinimumWidth(260)
-            w.textChanged.connect(lambda text, k=key: self.draft.__setitem__(k, text))
+            w.setMinimumWidth(240)
+            w.textChanged.connect(lambda text, k=key: self._set(k, text))
         self.controls[key] = w
-        row.addWidget(w)
-        return box
+        return w
 
-    def extras(self, title):
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        def add(label, fn, kind=""):
-            b = button(label, kind)
-            b.clicked.connect(fn)
-            row.addWidget(b)
+    def _set(self, key, value):
+        self.draft[key] = value
+        self._sync_bar()
+
+    def _dirty(self):
+        return [k for k, v in self.draft.items() if self.saved.get(k) != v]
+
+    def _sync_bar(self):
+        n = len(self._dirty())
+        if n == 0:
+            self.savebar.hide()
+            return
+        self.dirty_label.setText(f"{n} ungespeicherte Änderung" + ("en" if n != 1 else ""))
+        if self.savebar.isHidden():
+            self.savebar.show()
+            motion.fade(self.savebar, 0.0, 1.0, motion.ms(200))
+
+    def _actions(self, title):
+        """Schaltflächen am Ende einer Karte, als (Beschriftung, Aktion, Stil)."""
+        out = []
         if title == "Sicherheit":
-            add("Passwort ändern…", self.change_password)
+            out.append(("Passwort ändern…", self.change_password, ""))
         if title == "Backup & Daten":
-            add("Backup-Ordner öffnen", lambda: self.win.pages["tools"].open_target("backups"))
-            add("Datenordner öffnen", lambda: self.win.pages["tools"].open_target("data"))
-            add("Alle Einstellungen zurücksetzen", self.reset_settings, "danger")
+            out += [("Backup-Ordner öffnen", lambda: self.win.pages["tools"].open_target("backups"), ""),
+                    ("Datenordner öffnen", lambda: self.win.pages["tools"].open_target("data"), ""),
+                    ("Alle Einstellungen zurücksetzen", self.reset_settings, "danger")]
         if title == "AFK-Modus":
-            add("Jetzt einmal drücken", lambda: self.win.pages["afk"].press_now())
+            out.append(("Jetzt einmal drücken", lambda: self.win.pages["afk"].press_now(), ""))
         if title == "Protokoll":
-            add("Protokoll öffnen", lambda: self.win.pages["tools"].open_target("log"))
+            out.append(("Protokoll öffnen", lambda: self.win.pages["tools"].open_target("log"), ""))
         if title == "Roblox":
-            add("Roblox-Version prüfen", self.check_roblox)
-            add("Roblox-Seite öffnen (Update)", lambda: self.bridge.roblox_update_page())
-            add("Eigene Datei wählen…", self.pick_custom_exe)
-        row.addStretch(1)
+            out += [("Roblox-Version prüfen", self.check_roblox, ""),
+                    ("Roblox-Seite öffnen (Update)", lambda: self.bridge.roblox_update_page(), ""),
+                    ("Eigene Datei wählen…", self.pick_custom_exe, "")]
+        return out
+
+    def _action_row(self, actions):
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(20, 12, 20, 14)
+        h.setSpacing(8)
+        for label, fn, kind in actions:
+            b = button(label, kind or None)
+            b.clicked.connect(fn)
+            h.addWidget(b)
+        h.addStretch(1)
         return row
 
     def change_password(self):
@@ -1088,6 +1242,8 @@ class SettingsPage(BasePage):
         if not res.get("ok"):
             return self.win.toast(res.get("error", "Passwort nicht gesetzt"), "error", 6000)
         self.draft["use_password"] = True
+        self.render_category()
+        self._sync_bar()
         self.win.toast("Passwort gesetzt – „Speichern“ nicht vergessen", "info", 5000)
 
     def check_roblox(self):
@@ -1105,8 +1261,9 @@ class SettingsPage(BasePage):
             return
         self.draft["roblox_custom_exe"] = path
         self.draft["roblox_version"] = "custom"
-        self.win.toast("Datei gesetzt – „Speichern“ nicht vergessen", "info", 5000)
         self.render_category()
+        self._sync_bar()
+        self.win.toast("Datei gesetzt – „Speichern“ nicht vergessen", "info", 5000)
 
     def reset_settings(self):
         if not confirm(self, "Zurücksetzen", "Alle Einstellungen auf Standard setzen?\n"
@@ -1114,8 +1271,9 @@ class SettingsPage(BasePage):
             return
         self.bridge.settings_reset()
         self.win.toast("Einstellungen zurückgesetzt")
+        self.win.settings_changed()
         self.win.refresh()
-        self.show_page()
+        self.reload()
 
     def save(self, kill_multi):
         was_locked = bool(self.bridge.store.settings.get("use_password"))
@@ -1145,11 +1303,11 @@ class SettingsPage(BasePage):
             self.win.toast("Einstellungen gespeichert")
         self.win.refresh()
         self.win.settings_changed()
-        self.show_page()
+        self.reload()
 
     def discard(self):
         self.win.toast("Änderungen verworfen", "info", 2000)
-        self.show_page()
+        self.reload()
 
 
 def common_clear(layout):
