@@ -1,6 +1,12 @@
 # Roblox Account Manager
 
+[![Version](https://img.shields.io/github/v/release/lukasdergoat08/RobloxACCManger?label=Version&color=20b9d2)](https://github.com/lukasdergoat08/RobloxACCManger/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/lukasdergoat08/RobloxACCManger/total?label=Downloads&color=20b9d2)](https://github.com/lukasdergoat08/RobloxACCManger/releases)
+![Lizenz GPL-3.0](https://img.shields.io/badge/Lizenz-GPL--3.0-20b9d2)
+
 Desktop-App (Windows) zum Verwalten mehrerer Roblox-Accounts.
+
+**Neueste Version:** https://github.com/lukasdergoat08/RobloxACCManger/releases/latest · **Webseite:** https://lukasdergoat08.github.io/RobloxACCManger/
 
 ## EXE bekommen (ohne Python beim Benutzen)
 **Variante A – GitHub (kein Python nötig):** Ordner in ein neues, *privates* GitHub-Repo hochladen → Reiter „Actions“ → „Build EXE“ → „Run workflow“ → nach ca. 2 Min. unter „Artifacts“ die `RobloxAccountManager-exe` herunterladen und entpacken.
