@@ -7,10 +7,11 @@ und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
 ### Neu
 - Das Update-Fenster zeigt, was die neue Version bringt, und verlinkt das GitHub-Repository und die Release-Seite.
-- Die Werkzeuge-Seite hat eine Karte „Programm-Updates“: Sie zeigt die installierte Version, einen Link zum Repository und eine bereits gefundene neue Version.
+- Die Werkzeuge-Seite hat eine Karte „Programm-Updates“. Sie zeigt die installierte Version, einen Link zum Repository und eine bereits gefundene neue Version.
+- Die Beschreibung jedes GitHub-Releases nennt die Änderungen dieser Version.
 
 ### Geändert
-- Der Update-Knopf heißt „Nach Updates suchen“ und ist neu gestaltet.
+- Der Update-Knopf heißt jetzt „Nach Updates suchen“. Die Karte nennt dazu die installierte Version.
 - Das Repository heißt jetzt Raivxx/RoManager. Updates kommen weiterhin von dort; ältere Versionen folgen der Weiterleitung von GitHub.
 
 ## 2.14.8 (29.11.2026)
