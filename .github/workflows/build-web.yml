@@ -21,7 +21,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
 
       - name: Tests laufen lassen
-        run: python -m unittest tests.test_bridge tests.test_bridge_pages
+        run: python -m unittest tests.test_bridge tests.test_bridge_pages tests.test_reports
 
       - name: Web-EXE bauen
         run: python -m PyInstaller --noconsole --onefile --clean --distpath dist/web --workpath build/web --name RobloxAccountManagerWeb --icon assets/app.ico --add-data "assets/app.ico;assets" --add-data "assets/logo.png;assets" --add-data "webui;webui" --collect-submodules webview --hidden-import websocket main_web.py

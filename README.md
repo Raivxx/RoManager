@@ -99,9 +99,9 @@ Im Release liegt neben der EXE auch `RobloxAccountManager-Setup.exe`. Der Instal
 
 **Spielstart:** Start-Profile (Place/Job/Data speichern), Spiele-Bibliothek mit Name, Spielerzahl, Besuchen, Server-Browser (Sortierung, „kleinster Server“, gezielt per Job-ID beitreten), „Auswahl in den Server eines Accounts holen“, Verlauf mit Neustart per Doppelklick, zufällige Zusatzpause zwischen Starts.
 
-**Werkzeuge:** Statistik, verschlüsseltes Backup (Export/Import mit Passwort), automatische Backups (stündlich, letzte 10), CSV-Export ohne Cookies, alle Roblox-Clients schließen, Ordner/Logs öffnen.
+**Werkzeuge:** Statistik, verschlüsseltes Backup (Export/Import mit Passwort), automatische Backups (stündlich, letzte 10), CSV-Export ohne Cookies, alle Roblox-Clients schließen, Ordner/Logs öffnen. Auswertungen, die nichts ändern: Konten-Check (abgelaufene, ungeprüfte und doppelte Cookies), Gruppen-Übersicht, Startstatistik, Speicherverbrauch und Tastenkürzel. Dazu Verlauf als CSV, Benutzernamen kopieren, Diagnosepaket (ohne Cookies und Passwörter) und Backup prüfen (ohne Einspielen).
 
-**Komfort:** Tastenkürzel (Strg+F Suche, Strg+N Browser-Login, F5 prüfen, Entf entfernen, Enter beitreten, Strg+1…6 Seiten, Strg+A alles auswählen), Fenstergröße wird gemerkt.
+**Komfort:** Tastenkürzel (Strg+F Suche, Strg+N Browser-Login, F5 prüfen, Entf entfernen, Enter beitreten, Strg+1…8 Seiten, Strg+A alles auswählen), Fenstergröße wird gemerkt.
 
 ## Funktionen
 - Accounts per Browser-Login (Chrome/Edge/Brave, frisches Profil, 2FA moeglich) oder per Cookie hinzufuegen und pruefen

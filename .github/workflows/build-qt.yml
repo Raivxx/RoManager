@@ -21,7 +21,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
 
       - name: Tests laufen lassen
-        run: python -m unittest tests.test_bridge tests.test_bridge_pages tests.test_qt_smoke
+        run: python -m unittest tests.test_bridge tests.test_bridge_pages tests.test_reports tests.test_qt_smoke
 
       - name: Qt-EXE bauen
         run: python -m PyInstaller --noconsole --onefile --clean --distpath dist/qt --workpath build/qt --name RobloxAccountManagerQt --icon assets/app.ico --add-data "assets/app.ico;assets" --add-data "assets/logo.png;assets" --hidden-import websocket main_qt.py

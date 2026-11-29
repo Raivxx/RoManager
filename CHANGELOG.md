@@ -3,6 +3,23 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.16.0 (29.11.2026)
+
+### Neu
+- Werkzeuge: Konten-Check zeigt abgelaufene, nie geprüfte und lange nicht benutzte Konten sowie doppelte Cookies. Er ändert nichts.
+- Werkzeuge: Gruppen-Übersicht zeigt pro Gruppe die Konten, die gültigen und abgelaufenen sowie die Robux-Summe.
+- Werkzeuge: Startstatistik zeigt, wie oft jedes Konto in den letzten 7 und 30 Tagen gestartet wurde.
+- Werkzeuge: Verlauf als CSV speichert die letzten Starts als Tabelle für Excel. Ohne Cookies.
+- Werkzeuge: Benutzernamen kopieren legt alle Namen in die Zwischenablage.
+- Werkzeuge: Diagnosepaket als ZIP mit Version, Einstellungen und Protokoll, für Hilfe bei Fehlern. Ohne Cookies, Passwörter und Proxy-Adressen.
+- Werkzeuge: Backup prüfen testet eine .ramb-Datei mit Passwort, ohne etwas einzuspielen.
+- Werkzeuge: Speicher zeigt, wie viel Platz Konten, Backups, Browser, Protokoll und Roblox-Logs brauchen.
+- Werkzeuge: Roblox-Ordner öffnen.
+- Werkzeuge: Tastenkürzel zeigt die Kurzbefehle, so wie sie eingestellt sind.
+
+### Behoben
+- Eine Backup-Datei mit falschem Aufbau wird abgelehnt und zeigt eine verständliche Meldung, statt einen unklaren Fehler auszulösen.
+
 ## 2.15.0 (29.11.2026)
 
 ### Neu
