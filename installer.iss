@@ -1,9 +1,9 @@
-; Setup-Installer fuer Roblox Account Manager (Inno Setup 6).
+; Setup-Installer fuer RoManager Manager (Inno Setup 6).
 ; Version wird beim Bauen mit /DMyAppVersion=... uebergeben (siehe .github/workflows/build.yml).
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"
 #endif
-#define MyAppName "Roblox Account Manager"
+#define MyAppName "RoManager Manager"
 
 [Setup]
 AppId={{378B381C-8096-4336-9B21-37C629EABD06}}

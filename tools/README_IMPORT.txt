@@ -1,4 +1,4 @@
-ExoPanda-Accounts in den Roblox Account Manager holen
+ExoPanda-Accounts in den RoManager Manager holen
 =====================================================
 
 Deine .cookie-Dateien sind mit Windows-DPAPI + einer ExoPanda-Zusatzkennung verschluesselt.

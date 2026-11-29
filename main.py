@@ -25,7 +25,7 @@ def _fatal(exc):
     traceback.print_exc()
     try:
         import tkinter.messagebox as mb
-        mb.showerror("RobloxAccountManager – Startfehler",
+        mb.showerror("RoManager Manager – Startfehler",
                      f"{exc}\n\nDetails in:\n{folder}\\crash.txt")
     except Exception:  # noqa - falls selbst Tkinter fehlt
         pass

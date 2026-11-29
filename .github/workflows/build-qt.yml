@@ -48,6 +48,6 @@ jobs:
           $hash = (Get-FileHash dist/qt/RobloxAccountManagerQt.exe -Algorithm SHA256).Hash.ToLower()
           $notes = "Qt-Oberflaeche (Vorabversion). Nicht getestet unter allen Windows-Systemen. Der Auto-Updater installiert sie nicht.`nSHA256: $hash"
           gh release create $tag dist/qt/RobloxAccountManagerQt.exe --prerelease `
-            --title "RobloxAccountManager Qt $tag" `
+            --title "RoManager Manager Qt $tag" `
             --notes $notes `
             --target $env:GITHUB_SHA

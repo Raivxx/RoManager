@@ -217,7 +217,18 @@ def _focus_window(pid: int) -> bool:
         return False
 
 
-def _try_login(exe, timeout, cancel, progress):
+def _not_confirmed(accept, cookie):
+    """Leer, wenn Roblox das Cookie bestaetigt. Sonst ein Satz mit dem Grund (ohne Cookie-Wert)."""
+    if accept is None:
+        return ""
+    try:
+        accept(cookie)
+        return ""
+    except Exception as e:  # noqa - abgelehnt, gedrosselt oder Netz weg: der Login laeuft noch, also weiter warten
+        return str(e) or e.__class__.__name__
+
+
+def _try_login(exe, timeout, cancel, progress, accept=None):
     port = _free_port()
     profile = tempfile.mkdtemp(prefix="ram_login_")
     args = [exe, f"--remote-debugging-port={port}", f"--user-data-dir={profile}", "--no-first-run",
@@ -255,10 +266,11 @@ def _try_login(exe, timeout, cancel, progress):
         if err:
             raise BrowserError(f"Die Roblox-Login-Seite konnte nicht geladen werden: {err}\n"
                                "Pruefe Internet, Firewall, VPN oder Proxy.\nDetails: " + LOG_FILE)
-        progress("Bitte im Browser bei Roblox einloggen...", None)
+        progress("Bitte im Browser bei Roblox einloggen (ggf. Bestätigungscode eingeben)...", None)
         end = time.time() + timeout
         focused = False
         wait_started = time.time()
+        shown = None  # Grund, warum Roblox das Cookie noch nicht bestaetigt; nur bei Aenderung protokollieren
         while time.time() < end:
             if cancel():
                 log(f"Abbruch durch den Nutzer. Letzte Seite: {_page_info(port)}")
@@ -268,8 +280,17 @@ def _try_login(exe, timeout, cancel, progress):
                 raise BrowserError("Browser wurde vor dem Login geschlossen.")
             c = _get_cookie(port)
             if c:
-                log("Cookie erhalten")
-                return c
+                # Das Cookie kann schon vor dem Ende des Logins auftauchen (z. B. vor einem Bestaetigungscode).
+                # Dann bleibt der Browser offen, bis Roblox das Cookie annimmt.
+                why = _not_confirmed(accept, c)
+                if not why:
+                    progress("Login bestätigt, Browser wird geschlossen...", None)
+                    log(f"Cookie erhalten, von Roblox bestaetigt. Letzte Seite: {_page_info(port)}")
+                    return c
+                if why != shown:
+                    shown = why
+                    log(f"Cookie noch nicht bestaetigt ({why}). Browser bleibt offen.")
+                    progress("Warte auf die Bestätigung durch Roblox...", None)
             # Das Anmeldefenster soll vorne stehen, damit der Nutzer sofort tippen kann. Nur in den ersten
             # Sekunden versuchen, danach nimmt das Programm dem Nutzer den Fokus nicht mehr weg.
             if not focused and time.time() - wait_started < 15:
@@ -290,7 +311,8 @@ def _try_login(exe, timeout, cancel, progress):
         shutil.rmtree(profile, ignore_errors=True)
 
 
-def login_via_browser(timeout=300, cancel=lambda: False, progress=lambda text, pct=None: None) -> str:
+def login_via_browser(timeout=300, cancel=lambda: False, progress=lambda text, pct=None: None, accept=None) -> str:
+    """accept(cookie) wirft eine Ausnahme, solange Roblox das Cookie nicht bestaetigt. Erst dann ist der Login fertig."""
     candidates = []
     try:
         candidates.append(ensure_chromium(progress, cancel))
@@ -303,7 +325,7 @@ def login_via_browser(timeout=300, cancel=lambda: False, progress=lambda text, p
         raise BrowserError("Kein Browser gefunden und Chromium konnte nicht geladen werden.\nDetails: " + LOG_FILE)
     for exe in candidates:
         try:
-            return _try_login(exe, timeout, cancel, progress)
+            return _try_login(exe, timeout, cancel, progress, accept)
         except _LaunchFailed as e:
             log(f"Start fehlgeschlagen: {e}")
     raise BrowserError("Der Browser konnte nicht gestartet werden.\nDetails in: " + LOG_FILE)

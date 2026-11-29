@@ -1,4 +1,4 @@
-# Roblox Account Manager
+# RoManager Manager
 
 [![Version](https://img.shields.io/github/v/release/Raivxx/RobloxACCManger?label=Version&color=20b9d2)](https://github.com/Raivxx/RobloxACCManger/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Raivxx/RobloxACCManger/total?label=Downloads&color=20b9d2)](https://github.com/Raivxx/RobloxACCManger/releases)

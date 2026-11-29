@@ -86,7 +86,7 @@ class App(tk.Tk):
         s = store.settings
         init_fonts(s.get("font_scale", 1.0))
         set_theme(s["theme"], s["accent"])
-        self.title("Roblox Account Manager")
+        self.title("RoManager Manager")
         try:
             self.iconbitmap(resource_path("assets", "app.ico"))
         except tk.TclError:

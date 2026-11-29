@@ -48,6 +48,6 @@ jobs:
           $hash = (Get-FileHash dist/web/RobloxAccountManagerWeb.exe -Algorithm SHA256).Hash.ToLower()
           $notes = "Webansicht-Version (Vorabversion). Nicht getestet unter allen Windows-Systemen. Der Auto-Updater installiert sie nicht.`nSHA256: $hash"
           gh release create $tag dist/web/RobloxAccountManagerWeb.exe --prerelease `
-            --title "RobloxAccountManager Web $tag" `
+            --title "RoManager Manager Web $tag" `
             --notes $notes `
             --target $env:GITHUB_SHA

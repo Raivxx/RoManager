@@ -54,6 +54,6 @@ jobs:
           $hash = (Get-FileHash dist/RobloxAccountManager.exe -Algorithm SHA256).Hash.ToLower()
           $notes = "Doppelklick auf RobloxAccountManager.exe und dem Assistenten folgen.`nSHA256: $hash"
           gh release create $tag dist/RobloxAccountManager.exe `
-            --title "RobloxAccountManager $tag" `
+            --title "RoManager Manager $tag" `
             --notes $notes `
             --target $env:GITHUB_SHA

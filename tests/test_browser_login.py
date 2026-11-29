@@ -42,5 +42,57 @@ class BrowserLoginLogTest(unittest.TestCase):
         self.assertFalse(browser._focus_window(1234))
 
 
+class BrowserLoginConfirmTest(unittest.TestCase):
+    def _run(self, cookies, accept):
+        proc = mock.Mock()
+        proc.poll.return_value = None
+        seq = iter(cookies)
+        tabs = [{"type": "page", "url": "https://www.roblox.com/login", "title": "Anmelden"}]
+        with mock.patch.object(browser.subprocess, "Popen", return_value=proc), \
+                mock.patch.object(browser, "_free_port", return_value=9222), \
+                mock.patch.object(browser, "_cdp_tabs", return_value=tabs), \
+                mock.patch.object(browser, "_navigate", return_value=None), \
+                mock.patch.object(browser, "_get_cookie", side_effect=lambda port: next(seq)), \
+                mock.patch.object(browser, "log") as log, \
+                mock.patch.object(browser.time, "sleep"):
+            result = browser._try_login("chrome.exe", 300, lambda: False, lambda *a, **k: None, accept)
+        return result, proc, [str(c.args[0]) for c in log.call_args_list]
+
+    def test_cookie_counts_only_after_roblox_confirms_it(self):
+        # Ein Cookie kann schon vor dem Ende des Logins auftauchen (z. B. vor dem Bestaetigungscode).
+        # Dann darf der Browser nicht zugehen, sondern wartet, bis Roblox das Cookie annimmt.
+        seen = []
+
+        def accept(cookie):
+            seen.append(cookie)
+            if cookie != "full":
+                raise RuntimeError("Cookie ungueltig oder abgelaufen (HTTP 403)")
+
+        result, proc, logged = self._run(["partial", "partial", "full"], accept)
+        self.assertEqual(result, "full")
+        self.assertEqual(seen, ["partial", "partial", "full"])
+        self.assertEqual(sum("noch nicht bestaetigt" in m for m in logged), 1)  # nur bei Aenderung protokollieren
+        self.assertTrue(any(m.startswith("Cookie erhalten, von Roblox bestaetigt") for m in logged))
+        self.assertNotIn("partial", " ".join(logged))  # Cookie-Werte stehen nie im Protokoll
+        proc.terminate.assert_called_once()  # der Browser wird erst nach der Bestaetigung beendet
+
+    def test_without_check_the_first_cookie_is_used(self):
+        result, _proc, logged = self._run(["abc"], None)
+        self.assertEqual(result, "abc")
+        self.assertFalse(any("noch nicht" in m for m in logged))
+
+
+class BrowserWorkTest(unittest.TestCase):
+    def test_browser_login_asks_roblox_before_accepting_the_cookie(self):
+        from ram import bridge
+        info = {"user_id": 1, "username": "u", "display_name": "u"}
+        fake = mock.Mock()  # _browser_work braucht nur den Speicher
+        with mock.patch.object(bridge.browser, "login_via_browser", return_value="c") as login, \
+                mock.patch.object(bridge.roblox, "get_user", return_value=info) as get_user, \
+                mock.patch.object(bridge.api, "refresh_account"):
+            bridge.Bridge._browser_work(fake, mock.Mock())
+            self.assertIs(login.call_args.kwargs["accept"], get_user)
+
+
 if __name__ == "__main__":
     unittest.main()

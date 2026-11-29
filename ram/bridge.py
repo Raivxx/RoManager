@@ -219,7 +219,8 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         return {"job": self.jobs.start("browser", self._browser_work)}
 
     def _browser_work(self, job):
-        cookie = browser.login_via_browser(cancel=job.cancelled, progress=job.progress)
+        # Ein Cookie gilt erst, wenn Roblox es bestaetigt. Vorher bleibt der Browser offen (z. B. fuer den Bestaetigungscode).
+        cookie = browser.login_via_browser(cancel=job.cancelled, progress=job.progress, accept=roblox.get_user)
         job.progress("Prüfe Account…", None)
         info = roblox.get_user(cookie)
         info["cookie"] = cookie

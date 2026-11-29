@@ -90,7 +90,7 @@ class MainWindow(QMainWindow):
         self.tour = None
         self.is_locked = False  # True, solange die Passwort-Abfrage offen ist
         QTimer.singleShot(4000, self._auto_check_updates)  # wie die Tk-Version: kurz nach dem Start
-        self.setWindowTitle("Roblox Account Manager")
+        self.setWindowTitle("RoManager Manager")
         self.resize(1180, 760)
         self.setMinimumSize(980, 640)
         if self.bridge.store.settings.get("start_maximized"):

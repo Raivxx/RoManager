@@ -45,7 +45,7 @@ def main():
     bridge = Bridge(store, locked=locked, first_run=first_run, updates=False)
     bridge.load_error = load_error
     window = webview.create_window(
-        "Roblox Account Manager", resource_path("webui", "index.html"),
+        "RoManager Manager", resource_path("webui", "index.html"),
         js_api=bridge, width=1180, height=760, min_size=(980, 640), background_color="#090c11")
     bridge.window = WebDialogs(window)
     webview.start(bridge.startup, debug=False)

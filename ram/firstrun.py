@@ -11,7 +11,7 @@ def ask_setup(root) -> str | None:
     (Windows-Konto). Schliessen mit dem X zaehlt wie Standard."""
     result = {"pw": None}
     win = tk.Toplevel(root)
-    win.title("Roblox Account Manager - Einrichtung")
+    win.title("RoManager Manager - Einrichtung")
     win.configure(bg=P["bg"])
     win.resizable(False, False)
     win.protocol("WM_DELETE_WINDOW", lambda: win.destroy())
