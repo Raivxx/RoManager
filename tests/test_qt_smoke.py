@@ -265,6 +265,19 @@ class QtShellTest(unittest.TestCase):
         page.render_category()
         self.assertEqual(page.controls, {})
 
+    def test_setup_dialog_builds_with_real_radio_buttons(self):
+        """Die Ersteinrichtung nutzt QRadioButton. Die Klasse kennt setWordWrap nicht (nur QLabel hat das).
+        Dieser Aufruf hat den Start mit „Startfehler“ abgebrochen. Der Stub merkt das sonst nicht."""
+
+        class _RadioButton(_Any):
+            def __getattr__(self, name):
+                if name == "setWordWrap":
+                    raise AttributeError(f"'PySide6.QtWidgets.QRadioButton' object has no attribute '{name}'")
+                return super().__getattr__(name)
+
+        with mock.patch.object(qtui_dialogs, "QRadioButton", _RadioButton):
+            qtui_dialogs.SetupDialog(self._bridge())
+
     def test_tour_walks_all_steps_and_finishes(self):
         win = self._window(self._bridge())
         win.start_tour()

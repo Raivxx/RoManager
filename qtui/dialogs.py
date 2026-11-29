@@ -26,6 +26,15 @@ def _heading(dlg, title, text):
     return col
 
 
+def _hint(text):
+    """Erklärung unter einer Auswahl. Umbrechen kann nur ein QLabel, ein Radio-Button nicht."""
+    lbl = QLabel(text)
+    lbl.setWordWrap(True)
+    lbl.setProperty("role", "hint")
+    lbl.setContentsMargins(26, 0, 0, 0)  # Text beginnt rechts neben dem Radio-Punkt
+    return lbl
+
+
 # ---------- Konto hinzufügen ----------
 class AddChooser(QDialog):
     def __init__(self, win):
@@ -265,15 +274,16 @@ class SetupDialog(QDialog):
         col.addLayout(_heading(self, "Verschlüsselung einrichten",
                                "So werden deine Accounts auf diesem Gerät geschützt. Das kannst du später in den Einstellungen ändern."))
         self.group = QButtonGroup(self)
-        self.pw_mode = QRadioButton("Passwortsperre (empfohlen) – verschlüsselt mit AES. Beim Start wird das Passwort abgefragt. "
-                                    "Wer das Passwort vergisst, kommt nicht mehr an die Daten.")
+        self.pw_mode = QRadioButton("Passwortsperre (empfohlen)")
         self.pw_mode.setChecked(True)
-        self.std_mode = QRadioButton("Standard-Verschlüsselung – Schutz über dein Windows-Konto. Kein Passwort nötig, "
-                                     "nur auf diesem PC lesbar.")
-        for rb in (self.pw_mode, self.std_mode):
-            rb.setWordWrap(True)
+        self.std_mode = QRadioButton("Standard-Verschlüsselung")
+        choices = ((self.pw_mode, "Verschlüsselt mit AES. Beim Start wird das Passwort abgefragt. "
+                                  "Wer das Passwort vergisst, kommt nicht mehr an die Daten."),
+                   (self.std_mode, "Schutz über dein Windows-Konto. Kein Passwort nötig, nur auf diesem PC lesbar."))
+        for rb, text in choices:
             self.group.addButton(rb)
             col.addWidget(rb)
+            col.addWidget(_hint(text))
             rb.toggled.connect(self._sync)
         self.pw1 = QLineEdit()
         self.pw1.setEchoMode(QLineEdit.Password)
