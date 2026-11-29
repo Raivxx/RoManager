@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from . import __version__
 from .storage import APPDIR
 
-UPDATE_REPO = "lukasdergoat08/RobloxACCManger"
+UPDATE_REPO = "Raivxx/RobloxACCManger"  # Konto umbenannt (frueher lukasdergoat08); alte Versionen folgen der Weiterleitung
 SETUP_NAME = "RobloxAccountManager.exe"  # der Installer ist die einzige Release-Datei
 FOLDER = "RobloxAccountManager"
 EXE_NAME = "RobloxAccountManager.exe"
