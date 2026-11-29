@@ -377,6 +377,60 @@ class QtShellTest(unittest.TestCase):
             schema.validate({"accent": "Unbekannt"}, True)
         self.assertEqual(schema.validate({"key_check": "  F6 "}, True), {"key_check": "F6"})
 
+    def test_tools_page_has_report_cards_with_buttons(self):
+        win = self._window(self._bridge())
+        page = win.pages["tools"]
+        page.show_page()
+        titles = [spec[0] for spec in page.specs]
+        for title in ("Konten-Check", "Gruppen-Übersicht", "Startstatistik", "Verlauf als CSV",
+                      "Benutzernamen kopieren", "Diagnosepaket", "Backup prüfen", "Speicher",
+                      "Roblox-Ordner öffnen", "Tastenkürzel"):
+            self.assertIn(title, titles)
+        self.assertEqual(len(page.buttons), len(page.specs))
+
+    def test_report_dialog_gets_text_or_toast_on_error(self):
+        win = self._window(self._bridge())
+        page = win.pages["tools"]
+        with mock.patch.object(qtui_pages, "ReportDialog") as dlg:
+            page.show_report("Test", win.bridge.tools_shortcuts())
+        dlg.assert_called_once()
+        self.assertIn("Ctrl+F", dlg.call_args[0][2])
+        with mock.patch.object(win, "toast") as toast:
+            page.show_report("Test", {"ok": False, "error": "Nein"})
+        toast.assert_called_once_with("Nein", "error")
+
+    def test_tools_callbacks_write_files_and_copy_names(self):
+        win = self._window(self._bridge())
+        page = win.pages["tools"]
+        d = tempfile.mkdtemp()
+        with mock.patch.object(win, "pick_path", return_value=os.path.join(d, "v.csv")), \
+                mock.patch.object(win, "toast"):
+            page.history_csv()
+        self.assertTrue(os.path.exists(os.path.join(d, "v.csv")))
+        with mock.patch.object(win, "pick_path", return_value=os.path.join(d, "d.zip")), \
+                mock.patch.object(win, "toast"):
+            page.diagnostic()
+        self.assertTrue(os.path.exists(os.path.join(d, "d.zip")))
+        with mock.patch.object(qtui_common, "copy_text", return_value=True) as copy, \
+                mock.patch.object(win, "toast") as toast:
+            page.copy_names()
+        copy.assert_called_once_with("Alpha\nBeta")
+        toast.assert_called_once_with("2 Benutzernamen kopiert")
+
+    def test_backup_check_shows_report_without_importing(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        page = win.pages["tools"]
+        path = os.path.join(tempfile.mkdtemp(), "b.ramb")
+        self.assertTrue(bridge.backup_export(path, "geheim123")["ok"])
+        before = len(bridge.store.accounts)
+        with mock.patch.object(win, "pick_path", return_value=path), \
+                mock.patch.object(page, "ask_password", return_value="geheim123"), \
+                mock.patch.object(qtui_pages, "ReportDialog") as dlg:
+            page.backup_check()
+        self.assertIn("Das Backup ist in Ordnung", dlg.call_args[0][2])
+        self.assertEqual(len(bridge.store.accounts), before)
+
 
 if __name__ == "__main__":
     unittest.main()

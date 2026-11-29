@@ -11,7 +11,7 @@ from ram import __version__, updater
 
 from . import common, motion
 from .common import Switch, ask_form, button, caption, confirm, hbox, num, wait_job
-from .dialogs import ImportDialog
+from .dialogs import ImportDialog, ReportDialog
 from .tutorial import maybe_show
 from .theme import MUTED, RED, TEAL
 
@@ -795,7 +795,7 @@ IMPORT_TYPES = ["Kontodateien (*.cookie;*.txt;*.csv;*.json;*.log;*.dat;*.acc;*.s
 class ToolsPage(BasePage):
     def __init__(self, win):
         super().__init__(win)
-        self.outer.addLayout(page_header("Werkzeuge", "Backups, Import & Export, Roblox steuern und Wartung"))
+        self.outer.addLayout(page_header("Werkzeuge", "Backups, Auswertungen, Import & Export, Roblox steuern und Wartung"))
         self.stats_grid = QGridLayout()
         self.stats_grid.setSpacing(10)
         self.outer.addLayout(self.stats_grid)
@@ -823,6 +823,27 @@ class ToolsPage(BasePage):
             ("Protokoll öffnen", "Die Log-Datei des Managers.", lambda: self.open_target("log"), "quiet"),
             ("Tutorial", "Die Einführung noch einmal anzeigen.", lambda: maybe_show(self.win, force=True), "quiet"),
             ("Programm-Updates", "Sucht im GitHub-Repository nach einer neueren Version und installiert sie nach Rückfrage.", lambda: self.win.check_updates(manual=True), "primary", "updates"),
+            # Auswertungen: nur lesen. Die Felder danach: Flag (None), Beschriftung des Knopfes.
+            ("Konten-Check", "Zeigt abgelaufene, nie geprüfte und lange nicht benutzte Konten sowie doppelte Cookies. Ändert nichts.",
+             lambda: self.show_report("Konten-Check", self.bridge.tools_health()), "quiet", None, "Prüfen"),
+            ("Gruppen-Übersicht", "Pro Gruppe: Anzahl der Konten, gültige und abgelaufene, Robux-Summe.",
+             lambda: self.show_report("Gruppen-Übersicht", self.bridge.tools_groups()), "quiet", None, "Anzeigen"),
+            ("Startstatistik", "Wie oft jedes Konto in den letzten 7 und 30 Tagen gestartet wurde.",
+             lambda: self.show_report("Startstatistik", self.bridge.tools_starts()), "quiet", None, "Anzeigen"),
+            ("Verlauf als CSV", "Die letzten Starts als Tabelle, zum Ansehen in Excel. Ohne Cookies.",
+             self.history_csv, "quiet", None, "Speichern"),
+            ("Benutzernamen kopieren", "Alle Benutzernamen in die Zwischenablage, eine Zeile pro Konto.",
+             self.copy_names, "quiet", None, "Kopieren"),
+            ("Diagnosepaket", "Eine ZIP-Datei mit Version, Einstellungen und Protokoll für Hilfe bei Fehlern. Ohne Cookies und Passwörter.",
+             self.diagnostic, "quiet", None, "Erstellen"),
+            ("Backup prüfen", "Prüft eine .ramb-Datei mit Passwort, ohne sie einzuspielen.",
+             self.backup_check, "quiet", None, "Prüfen"),
+            ("Speicher", "Wie viel Platz Konten, Backups, Protokolle und der Browser für den Login brauchen.",
+             lambda: self.show_report("Speicher", self.bridge.tools_storage()), "quiet", None, "Anzeigen"),
+            ("Roblox-Ordner öffnen", "Der Ordner mit den Roblox-Einstellungen und Logs.",
+             lambda: self.open_target("roblox"), "quiet", None, "Öffnen"),
+            ("Tastenkürzel", "Zeigt die Kurzbefehle, so wie sie gerade eingestellt sind.",
+             lambda: self.show_report("Tastenkürzel", self.bridge.tools_shortcuts()), "quiet", None, "Anzeigen"),
         ]
         self.buttons = []
 
@@ -862,7 +883,8 @@ class ToolsPage(BasePage):
                 badge.setProperty("role", "badge")
                 col.addWidget(badge, 0, Qt.AlignLeft)
             col.addStretch(1)
-            b = button("Nach Updates suchen" if flag == "updates" else "Öffnen", kind)
+            default_label = "Nach Updates suchen" if flag == "updates" else "Öffnen"
+            b = button(spec[5] if len(spec) > 5 else default_label, kind)
             if kind == "primary":
                 b.setObjectName("primary")
             elif kind == "danger":
@@ -964,6 +986,48 @@ class ToolsPage(BasePage):
     def open_import(self):
         ImportDialog(self.win).exec()
         self.win.refresh()
+
+    # ---------- Auswertungen (nur lesen, außer den Dateien, die der Nutzer wählt) ----------
+    def show_report(self, title, res):
+        if not res.get("ok"):
+            return self.win.toast(res.get("error", "Nicht möglich"), "error")
+        ReportDialog(self.win, title, res.get("text", "")).exec()
+
+    def history_csv(self):
+        path = self.win.pick_path("save", ["CSV (*.csv)"], "verlauf.csv")
+        if not path:
+            return
+        res = self.bridge.history_csv(path)
+        if res.get("ok"):
+            self.win.toast(f"Verlauf gespeichert: {res.get('count', 0)} Starts, ohne Cookies")
+        else:
+            self.win.toast(res.get("error", "Fehler"), "error")
+
+    def copy_names(self):
+        res = self.bridge.tools_names()
+        n = res.get("count", 0)
+        if not n:
+            return self.win.toast("Noch keine Konten zum Kopieren", "warn")
+        if not common.copy_text(res.get("text", "")):
+            return self.win.toast("Konnte nicht in die Zwischenablage kopieren", "error")
+        self.win.toast(f"{n} {'Benutzername' if n == 1 else 'Benutzernamen'} kopiert")
+
+    def diagnostic(self):
+        path = self.win.pick_path("save", ["ZIP (*.zip)"], "romanager-diagnose.zip")
+        if not path:
+            return
+        res = self.bridge.tools_diagnostic(path)
+        self.win.toast("Diagnosepaket gespeichert" if res.get("ok") else res.get("error", "Fehler"),
+                       "ok" if res.get("ok") else "error")
+
+    def backup_check(self):
+        path = self.win.pick_path("open", BACKUP_TYPES)
+        if not path:
+            return
+        pw = self.ask_password("Backup prüfen", "Passwort des Backups:")
+        if not pw:
+            return
+        self.show_report("Backup prüfen", self.bridge.backup_check(path, pw))
 
 
 # ==================== Einstellungen ====================

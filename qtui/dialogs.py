@@ -1,4 +1,4 @@
-"""Dialoge: Konto hinzufügen (Auswahl, Cookie, Browser), Import, Ersteinrichtung und Update-Hinweis."""
+"""Dialoge: Konto hinzufügen (Auswahl, Cookie, Browser), Import, Ersteinrichtung, Update-Hinweis und Berichte."""
 import webbrowser
 
 from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
@@ -179,6 +179,31 @@ class UpdateDialog(QDialog):
         now.clicked.connect(self.accept)
         actions.addWidget(later)
         actions.addWidget(now)
+        col.addLayout(actions)
+
+
+# ---------- Bericht ----------
+class ReportDialog(QDialog):
+    """Ein fertiger Bericht aus den Werkzeugen (Markdown). Er zeigt nur an und ändert nichts."""
+
+    def __init__(self, win, title, text):
+        super().__init__(win)
+        self.setWindowTitle(title)
+        self.setMinimumWidth(520)
+        col = QVBoxLayout(self)
+        col.setSpacing(12)
+        col.addLayout(_heading(self, title, ""))
+        body = QTextBrowser()
+        body.setMarkdown(text or "")
+        body.setMinimumHeight(180)
+        body.setMaximumHeight(460)
+        col.addWidget(body)
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        close = button("Schließen", "primary")
+        close.setDefault(True)
+        close.clicked.connect(self.accept)
+        actions.addWidget(close)
         col.addLayout(actions)
 
 
