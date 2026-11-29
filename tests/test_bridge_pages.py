@@ -3,7 +3,7 @@ Netzwerk und Roblox werden durch Attrappen ersetzt - nichts wird gestartet oder 
 import csv, json, os, tempfile, time, unittest
 from unittest import mock
 
-from ram import api, flags, rbxsettings, roblox, schema
+from ram import api, bridge, flags, rbxsettings, roblox, schema
 from ram.bridge import Bridge
 from ram.jobs import Jobs
 from ram.storage import Store
@@ -139,15 +139,27 @@ class SchemaTest(unittest.TestCase):
 
 class LaunchTest(unittest.TestCase):
     def setUp(self):
-        self.b = Bridge(make_store(accs_sample(), {"multi_roblox": True}))
+        self.b = Bridge(make_store(accs_sample(), {"multi_roblox": True, "launch_delay": 0}))
         self.patch_apply = mock.patch.object(rbxsettings, "apply_for", return_value=[])
         self.patch_apply.start()
         self.patch_multi = mock.patch.object(roblox, "multi_status", return_value={"mutex": True, "cookies": True})
         self.patch_multi.start()
+        # Erste Abfrage (Vorprüfung): niemand im Spiel. Danach sind alle gefragten Accounts beigetreten.
+        n = {"calls": 0}
+
+        def presence(cookie, ids):
+            n["calls"] += 1
+            return {} if n["calls"] == 1 else {uid: {"type": 2} for uid in ids}
+        self.patch_presence = mock.patch.object(api, "presence", side_effect=presence)
+        self.patch_presence.start()
+        self.patch_poll = mock.patch.object(bridge, "JOIN_POLL_S", 0.01)
+        self.patch_poll.start()
 
     def tearDown(self):
         self.patch_apply.stop()
         self.patch_multi.stop()
+        self.patch_presence.stop()
+        self.patch_poll.stop()
 
     def test_validation_messages(self):
         self.assertFalse(self.b.launch([])["ok"])
@@ -160,7 +172,7 @@ class LaunchTest(unittest.TestCase):
 
     def test_launch_runs_and_records_history(self):
         calls = []
-        with mock.patch.object(roblox, "launch", side_effect=lambda c, p, j, ask, d: calls.append((c, p))):
+        with mock.patch.object(roblox, "launch", side_effect=lambda c, p, j, ask, d, exe=None: calls.append((c, p))):
             jid = self.b.launch([1, 2], "555", name="Spiel")["job"]
             st = wait_done(self.b, jid)
         self.assertEqual(st["status"], "done")
@@ -169,7 +181,7 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual(self.b.store.lib["history"][0]["name"], "Spiel")
 
     def test_private_server_question_is_answered_in_job(self):
-        def fake_launch(cookie, place, job, ask, data):
+        def fake_launch(cookie, place, job, ask, data, exe=None):
             if not ask("Einladungen eingeschränkt – umstellen?"):
                 raise roblox.RobloxError("abgebrochen")
         with mock.patch.object(roblox, "launch", side_effect=fake_launch):
