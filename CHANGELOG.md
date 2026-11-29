@@ -1,0 +1,71 @@
+# Changelog
+
+Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
+und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
+
+## 2.15.0 (29.11.2026)
+
+### Neu
+- Das Update-Fenster zeigt, was die neue Version bringt, und verlinkt das GitHub-Repository und die Release-Seite.
+- Die Werkzeuge-Seite hat eine Karte „Programm-Updates“: Sie zeigt die installierte Version, einen Link zum Repository und eine bereits gefundene neue Version.
+
+### Geändert
+- Der Update-Knopf heißt „Nach Updates suchen“ und ist neu gestaltet.
+- Das Repository heißt jetzt Raivxx/RoManager. Updates kommen weiterhin von dort; ältere Versionen folgen der Weiterleitung von GitHub.
+
+## 2.14.8 (29.11.2026)
+
+### Behoben
+- Browser-Login: Ein Klick auf „Registrieren“ wird nicht mehr rückgängig gemacht. Bei der Registrierung zeigt das Fenster nur einen Hinweis, auf „Anmelden“ zu klicken.
+
+## 2.14.7 (29.11.2026)
+
+### Geändert
+- Browser-Login erkennt die Registrierungsseite und schickt den Browser zur Anmeldung zurück.
+
+## 2.14.6 (29.11.2026)
+
+### Behoben
+- Browser-Login übernimmt das Cookie erst, wenn Roblox es bestätigt hat. Der Browser bleibt bis dahin offen, zum Beispiel bei einem Bestätigungscode.
+
+### Geändert
+- Der Anzeigename ist jetzt „RoManager Manager“. Dateiname und Datenordner bleiben gleich, damit Updates und Accounts weiter funktionieren.
+
+## 2.14.5 (29.11.2026)
+
+### Geändert
+- Die Update-Quelle zeigt auf das umbenannte GitHub-Konto. Die Links in README und Webseite passen dazu.
+
+## 2.14.4 (29.11.2026)
+
+### Behoben
+- Browser-Login: Enter konnte den Login abbrechen, wenn das Fenster den Fokus hatte. Jetzt bricht nur der Abbrechen-Knopf ab.
+
+### Geändert
+- Das Browserfenster kommt nach dem Start nach vorn (nur Windows). Bricht ein Login ab, steht im Protokoll die letzte Seite.
+
+## 2.14.3 (29.11.2026)
+
+### Behoben
+- Grafik: Die Schalter zeigen den richtigen Stand. Aktive Einstellungen standen vorher auf „aus“.
+
+## 2.14.2 (29.11.2026)
+
+### Behoben
+- Der Rundgang liegt nicht mehr über der Passwort-Abfrage. Sperren beendet ihn, und er startet nicht, solange das Programm gesperrt ist.
+
+## 2.14.1 (29.11.2026)
+
+### Behoben
+- Beim ersten Start brach die Einrichtung der Verschlüsselung mit einem Startfehler ab.
+
+## 2.14.0 (29.11.2026)
+
+### Neu
+- Bewegung in drei Stärken (Normal, Dezent, Aus): Seitenwechsel, Unterstrich unter den Reitern, Schalter und Meldungen.
+- Einstellungen als Karten mit Suche über alle Bereiche und einer Speichern-Leiste, die ungespeicherte Änderungen zählt.
+- Schriftgröße, Dauer der Meldungen, Fenster beim Start maximieren, Sortierung beim Start und Rückfrage vor „Alle starten“.
+- Webseite zum Programm mit Download-Knopf.
+
+### Geändert
+- Die Schnellstart-Einstellungen sind entfernt, weil der Knopf dazu nicht mehr existiert.

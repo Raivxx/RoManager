@@ -65,11 +65,11 @@ Im Release liegt neben der EXE auch `RobloxAccountManager-Setup.exe`. Der Instal
 
 - Das Release enthält **genau eine Datei:** `RobloxAccountManager.exe`. Sie ist ein Installer: Doppelklick, dann dem Assistenten folgen (Ordner wählen, Desktop-Symbol optional, Installieren).
 - Deinstallieren geht wie bei anderen Programmen über „Apps“ in den Windows-Einstellungen. Accounts, Cookies und Einstellungen in `%APPDATA%` bleiben dabei erhalten.
-- Beim Start sucht der Manager im Hintergrund nach einer neuen Version (Einstellungen → Allgemein → „Beim Start nach Updates suchen“). Manuell: Werkzeuge → „Auf Updates prüfen“.
+- Beim Start sucht der Manager im Hintergrund nach einer neuen Version (Einstellungen → Allgemein → „Beim Start nach Updates suchen“). Manuell: Werkzeuge → Karte „Programm-Updates“ → „Nach Updates suchen“.
 - Ein Update lädt dieselbe Datei und installiert sie still. Die SHA-256-Prüfsumme steht in der Beschreibung des Releases. Stimmt sie nicht, wird nichts installiert.
 - Automatische Updates funktionieren nur, wenn das Programm über diesen Installer installiert wurde.
 
-**Ein neues Release** entsteht automatisch, sobald die Versionsnummer in `ram/__init__.py` erhöht wird.
+**Ein neues Release** entsteht automatisch, sobald die Versionsnummer in `ram/__init__.py` erhöht wird. Vorher einen Abschnitt für die Version in `CHANGELOG.md` schreiben: Daraus entstehen die Änderungen im Update-Fenster und in der Beschreibung des Releases. `tests/test_release_notes.py` meldet, wenn der Abschnitt fehlt.
 
 ## Neu in 2.3: AFK-Modus und Ein-Klick-Start
 - **AFK-Modus** (Seite „AFK-Modus“): drückt in zufälligen Abständen (einstellbar, z. B. alle 5–10 Min.) eine harmlose Taste in allen Roblox-Fenstern. Taste wählbar (F15, F16, Shift, Strg, Leertaste). Modus „Hintergrund“ wechselt den Fokus nicht, „Vordergrund“ holt jedes Fenster kurz nach vorne. Ein-/Ausschalten per Schalter, Live-Status in der Seitenleiste, Button „Jetzt einmal drücken“, Option „Beim Start aktivieren“.

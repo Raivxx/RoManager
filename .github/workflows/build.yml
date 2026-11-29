@@ -51,9 +51,9 @@ jobs:
             Write-Host "Release $tag gibt es schon - nichts zu tun. Für ein Update die Versionsnummer in ram/__init__.py erhöhen."
             exit 0
           }
-          $hash = (Get-FileHash dist/RobloxAccountManager.exe -Algorithm SHA256).Hash.ToLower()
-          $notes = "Doppelklick auf RobloxAccountManager.exe und dem Assistenten folgen.`nSHA256: $hash"
+          python tools/release_notes.py --version "${{ steps.meta.outputs.version }}" --exe dist/RobloxAccountManager.exe --out notes.md
+          if ($LASTEXITCODE -ne 0) { throw "Release-Beschreibung konnte nicht erzeugt werden" }
           gh release create $tag dist/RobloxAccountManager.exe `
             --title "RoManager Manager $tag" `
-            --notes $notes `
+            --notes-file notes.md `
             --target $env:GITHUB_SHA
