@@ -1,9 +1,12 @@
 """Browser-Login: startet Chromium (eingebaut, wird einmalig geladen) mit frischem Profil.
 Der Nutzer loggt sich selbst ein, danach wird das .ROBLOSECURITY-Cookie ueber das
 Chrome DevTools Protocol gelesen. Das normale Browserprofil des Nutzers wird nie angefasst."""
-import json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request, zipfile
+import json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.parse, urllib.request, zipfile
 
 LOGIN_URL = "https://www.roblox.com/login"
+SIGNUP_BACKS = 3  # so oft wird eine Registrierungsseite zur Anmeldung zurueckgeschickt, danach nur noch ein Hinweis
+LOGIN_PROMPT = "Bitte im Browser bei Roblox einloggen, nicht registrieren (ggf. Bestätigungscode eingeben)..."
+SIGNUP_HINT = "Roblox zeigt die Registrierung. Bitte im Browser auf „Anmelden“ klicken, nicht auf „Registrieren“."
 APPDIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "RobloxAccountManager")
 LOG_FILE = os.path.join(APPDIR, "log.txt")
 LOG_ENABLED = True
@@ -187,6 +190,23 @@ def _page_info(port: int) -> str:
     return "unbekannt"
 
 
+def _current_url(port: int) -> str:
+    """Adresse des ersten Roblox-Tabs mit Abfrageteil. Nur fuer die Erkennung der Registrierung, nie im Protokoll."""
+    for t in _cdp_tabs(port) or []:
+        if t.get("type") == "page" and "roblox.com" in str(t.get("url", "")):
+            return str(t["url"])
+    return ""
+
+
+def _is_signup_page(url: str) -> bool:
+    """Roblox-Registrierung (CreateAccount oder Signup), nicht die Anmeldung. Abfrage und Fragment zaehlen nicht."""
+    parts = urllib.parse.urlsplit(str(url or ""))
+    host = (parts.hostname or "").lower()
+    path = parts.path.lower()
+    on_roblox = host == "roblox.com" or host.endswith(".roblox.com")
+    return on_roblox and ("/createaccount" in path or "/signup" in path)
+
+
 def _focus_window(pid: int) -> bool:
     """Holt das sichtbare Fenster des Browsers nach vorn, damit man gleich tippen kann. Nur unter Windows.
     Gibt True zurück, wenn ein Fenster gefunden und nach vorn geholt wurde."""
@@ -266,18 +286,37 @@ def _try_login(exe, timeout, cancel, progress, accept=None):
         if err:
             raise BrowserError(f"Die Roblox-Login-Seite konnte nicht geladen werden: {err}\n"
                                "Pruefe Internet, Firewall, VPN oder Proxy.\nDetails: " + LOG_FILE)
-        progress("Bitte im Browser bei Roblox einloggen (ggf. Bestätigungscode eingeben)...", None)
+        progress(LOGIN_PROMPT, None)
         end = time.time() + timeout
         focused = False
         wait_started = time.time()
         shown = None  # Grund, warum Roblox das Cookie noch nicht bestaetigt; nur bei Aenderung protokollieren
+        polls = 0
+        sent_back = 0  # wie oft die Registrierungsseite schon zur Anmeldung zurueckgeschickt wurde
+        check_at = 0  # ab welchem Durchlauf wieder geprueft wird (nach dem Zuruecksenden kurz warten)
+        hinted = False
         while time.time() < end:
+            polls += 1
             if cancel():
                 log(f"Abbruch durch den Nutzer. Letzte Seite: {_page_info(port)}")
                 raise BrowserError("Abgebrochen")
             if proc.poll() is not None:
                 log(f"Browser vor dem Login geschlossen. Letzte Seite: {_page_info(port)}")
                 raise BrowserError("Browser wurde vor dem Login geschlossen.")
+            # Roblox zeigt manchmal die Registrierung statt der Anmeldung (z. B. nach einem Klick auf "Registrieren").
+            if polls >= check_at and _is_signup_page(_current_url(port)):
+                if sent_back < SIGNUP_BACKS:
+                    sent_back += 1
+                    check_at = polls + 3  # kurz warten, bis die Anmeldung geladen ist
+                    log(f"Registrierungsseite erkannt, zurueck zur Anmeldung ({sent_back}/{SIGNUP_BACKS}). "
+                        f"Letzte Seite: {_page_info(port)}")
+                    _navigate(port, LOGIN_URL)
+                    progress(LOGIN_PROMPT, None)
+                elif not hinted:
+                    hinted = True
+                    log(f"Roblox zeigt nach {SIGNUP_BACKS} Versuchen noch die Registrierung. "
+                        f"Letzte Seite: {_page_info(port)}")
+                    progress(SIGNUP_HINT, None)
             c = _get_cookie(port)
             if c:
                 # Das Cookie kann schon vor dem Ende des Logins auftauchen (z. B. vor einem Bestaetigungscode).
