@@ -148,6 +148,16 @@ class QtShellTest(unittest.TestCase):
         self.assertEqual(set(payload), {"enabled", "active", "custom", "options"})
         self.assertIsInstance(payload["active"], dict)
 
+    def test_switch_knob_matches_state_when_set_without_signals(self):
+        """Die Grafikseite setzt Flags mit blockSignals. Dann gibt es kein „toggled“ und keine Animation.
+        Der Regler muss trotzdem sofort in der neuen Stellung stehen, sonst wirkt der Schalter tot."""
+        sw = qtui_common.Switch("Test")
+        sw.signalsBlocked = lambda: True
+        sw.setChecked(True)
+        self.assertEqual(sw._pos, 1.0)
+        sw.setChecked(False)
+        self.assertEqual(sw._pos, 0.0)
+
     def test_import_dialog_and_cookie_dialog_construct(self):
         win = self._window(self._bridge())
         qtui_dialogs.ImportDialog(win)

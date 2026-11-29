@@ -552,6 +552,8 @@ class GraphicsPage(BasePage):
             col.addWidget(caption(g, "h2"))
             for e in [x for x in st["catalog"] if x["group"] == g]:
                 col.addLayout(self.flag_row(e))
+            # Kästen einer Reihe sind gleich hoch. Der überschüssige Platz kommt unten, nicht über die Überschrift.
+            col.addStretch(1)
             self.groups_grid.addWidget(box, i // 2, i % 2)
 
     def flag_row(self, e):

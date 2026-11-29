@@ -45,6 +45,16 @@ class Switch(QAbstractButton):
         self._pos = float(value)
         self.update()
 
+    def setChecked(self, on):
+        """Wie QAbstractButton.setChecked. Ohne Signale (blockSignals, so setzt die Grafikseite die Flags) gibt es
+        kein „toggled“ und keine Animation. Dann springt der Regler sofort in die neue Stellung, sonst bliebe er
+        auf der alten stehen, obwohl der Schalter schon anders ist."""
+        if self.signalsBlocked():
+            self._anim.stop()
+            self._pos = 1.0 if on else 0.0
+        QAbstractButton.setChecked(self, on)
+        self.update()
+
     def _text_w(self):
         return min(self.fontMetrics().horizontalAdvance(self.text()), self.MAX_TEXT_W) if self.text() else 0
 
