@@ -158,6 +158,32 @@ class QtShellTest(unittest.TestCase):
         sw.setChecked(False)
         self.assertEqual(sw._pos, 0.0)
 
+    def test_wait_job_for_browser_login_keeps_cancel_button_away_from_keys(self):
+        """Beim Browser-Login tippt der Nutzer im Browser. Enter, Leertaste und Esc dürfen den Abbrechen-Knopf
+        dann nicht auslösen, sonst bricht der Login ab, wenn das Fortschrittsfenster den Fokus hat."""
+        dlg = mock.MagicMock()
+        dlg.wasCanceled.return_value = False
+        btn = mock.MagicMock()
+        dlg.findChild.return_value = btn
+        bridge = mock.MagicMock()
+        bridge.job_status.return_value = {"ok": True, "status": "done", "text": "", "question": None}
+        with mock.patch.object(qtui_common, "_WaitDialog", return_value=dlg):
+            qtui_common.wait_job(None, bridge, 7, "Browser-Login", external_input=True)
+        btn.setAutoDefault.assert_called_once_with(False)
+        btn.setDefault.assert_called_once_with(False)
+        btn.setFocusPolicy.assert_called_once()
+        self.assertTrue(dlg.ignore_escape)
+
+    def test_wait_job_for_other_jobs_keeps_default_behaviour(self):
+        dlg = mock.MagicMock()
+        dlg.wasCanceled.return_value = False
+        bridge = mock.MagicMock()
+        bridge.job_status.return_value = {"ok": True, "status": "done", "text": "", "question": None}
+        with mock.patch.object(qtui_common, "_WaitDialog", return_value=dlg):
+            qtui_common.wait_job(None, bridge, 8, "Prüfen")
+        dlg.findChild.assert_not_called()
+        self.assertFalse(dlg.ignore_escape)
+
     def test_import_dialog_and_cookie_dialog_construct(self):
         win = self._window(self._bridge())
         qtui_dialogs.ImportDialog(win)

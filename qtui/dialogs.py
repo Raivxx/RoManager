@@ -78,8 +78,9 @@ def add_account_flow(win):
         res = win.bridge.add_via_browser()
         if not res.get("job"):
             return win.toast(res.get("error") or "Browser-Login nicht möglich", "error")
-        st = wait_job(win, win.bridge, res["job"], "Browser-Login")
-        if st.get("status") == "cancelled":
+        st = wait_job(win, win.bridge, res["job"], "Browser-Login", external_input=True)
+        # Ein Abbruch endet als Fehler „Abgebrochen“ und nicht als „cancelled“. Sonst bliebe er stumm.
+        if st.get("status") == "cancelled" or st.get("error") == "Abgebrochen":
             return win.toast("Browser-Login abgebrochen", "warn")
         if st.get("status") != "done":
             if st.get("error") and st.get("error") != "Abgebrochen":

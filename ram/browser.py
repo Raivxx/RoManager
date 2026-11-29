@@ -175,6 +175,48 @@ def _navigate(port: int, url: str):
     return "Kein Tab gefunden"
 
 
+def _page_info(port: int) -> str:
+    """Adresse (ohne Abfrageteil) und Titel der ersten Seite, für das Protokoll. Nur die Tab-Liste, keine Cookies."""
+    try:
+        for t in _cdp_tabs(port) or []:
+            if t.get("type") == "page":
+                url = str(t.get("url", "")).split("?", 1)[0].split("#", 1)[0]
+                return f"{url} ({str(t.get('title', ''))[:120]})"
+    except Exception:
+        pass
+    return "unbekannt"
+
+
+def _focus_window(pid: int) -> bool:
+    """Holt das sichtbare Fenster des Browsers nach vorn, damit man gleich tippen kann. Nur unter Windows.
+    Gibt True zurück, wenn ein Fenster gefunden und nach vorn geholt wurde."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def check(hwnd, _lparam):
+            owner = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == pid and user32.IsWindowVisible(hwnd):
+                found.append(hwnd)
+                return False  # gefunden, Suche beenden
+            return True
+
+        user32.EnumWindows(check, 0)
+        if not found:
+            return False
+        if user32.IsIconic(found[0]):
+            user32.ShowWindow(found[0], 9)  # SW_RESTORE
+        return bool(user32.SetForegroundWindow(found[0]))
+    except Exception:
+        return False
+
+
 def _try_login(exe, timeout, cancel, progress):
     port = _free_port()
     profile = tempfile.mkdtemp(prefix="ram_login_")
@@ -215,16 +257,27 @@ def _try_login(exe, timeout, cancel, progress):
                                "Pruefe Internet, Firewall, VPN oder Proxy.\nDetails: " + LOG_FILE)
         progress("Bitte im Browser bei Roblox einloggen...", None)
         end = time.time() + timeout
+        focused = False
+        wait_started = time.time()
         while time.time() < end:
             if cancel():
+                log(f"Abbruch durch den Nutzer. Letzte Seite: {_page_info(port)}")
                 raise BrowserError("Abgebrochen")
             if proc.poll() is not None:
+                log(f"Browser vor dem Login geschlossen. Letzte Seite: {_page_info(port)}")
                 raise BrowserError("Browser wurde vor dem Login geschlossen.")
             c = _get_cookie(port)
             if c:
                 log("Cookie erhalten")
                 return c
+            # Das Anmeldefenster soll vorne stehen, damit der Nutzer sofort tippen kann. Nur in den ersten
+            # Sekunden versuchen, danach nimmt das Programm dem Nutzer den Fokus nicht mehr weg.
+            if not focused and time.time() - wait_started < 15:
+                focused = _focus_window(proc.pid)
+                if focused:
+                    log("Browserfenster nach vorn geholt")
             time.sleep(2)
+        log(f"Zeitueberschreitung beim Login. Letzte Seite: {_page_info(port)}")
         raise BrowserError("Zeitueberschreitung beim Login.")
     finally:
         if proc.poll() is None:

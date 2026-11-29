@@ -244,10 +244,30 @@ def copy_text(text: str) -> bool:
     return cb.text() == (text or "")
 
 
-def wait_job(parent, bridge, jid, title, question_title="Rückfrage"):
+class _WaitDialog(QProgressDialog):
+    """Fortschrittsfenster einer Aufgabe. Mit ignore_escape bricht Esc die Aufgabe nicht ab."""
+    ignore_escape = False
+
+    def keyPressEvent(self, event):
+        if self.ignore_escape and event.key() == Qt.Key_Escape:
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
+def wait_job(parent, bridge, jid, title, question_title="Rückfrage", external_input=False):
     """Wartet auf eine Hintergrundaufgabe und zeigt dabei einen Fortschritt. Rückfragen der Aufgabe
-    (z. B. privater Server) werden als Ja/Nein-Dialog gestellt. Gibt den letzten Stand zurück."""
-    dlg = QProgressDialog(title, "Abbrechen", 0, 0, parent)
+    (z. B. privater Server) werden als Ja/Nein-Dialog gestellt. Gibt den letzten Stand zurück.
+    external_input=True: Der Nutzer tippt in einem anderen Fenster (Browser-Login). Dann bricht weder Enter
+    noch Leertaste noch Esc die Aufgabe ab, nur der Abbrechen-Knopf selbst."""
+    dlg = _WaitDialog(title, "Abbrechen", 0, 0, parent)
+    dlg.ignore_escape = external_input
+    if external_input:
+        btn = dlg.findChild(QPushButton)
+        if btn is not None:
+            btn.setAutoDefault(False)
+            btn.setDefault(False)
+            btn.setFocusPolicy(Qt.NoFocus)  # bekommt beim Öffnen keinen Fokus, Enter löst ihn also nicht aus
     dlg.setWindowModality(Qt.ApplicationModal)
     dlg.setMinimumDuration(0)
     dlg.setAutoClose(False)
