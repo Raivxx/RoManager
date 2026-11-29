@@ -10,7 +10,7 @@ from ram import __version__
 
 from . import common, motion
 from .common import button, confirm, wait_job
-from .tutorial import Tour
+from .tutorial import Tour, maybe_show
 from .theme import ACCENT_HEX, LEGEND, TEAL, build_style
 
 TITLES = {"accounts": "Konten", "games": "Spiele", "servers": "Server", "history": "Verlauf",
@@ -88,6 +88,7 @@ class MainWindow(QMainWindow):
         self._update_jid = None
         self._update_manual = False
         self.tour = None
+        self.is_locked = False  # True, solange die Passwort-Abfrage offen ist
         QTimer.singleShot(4000, self._auto_check_updates)  # wie die Tk-Version: kurz nach dem Start
         self.setWindowTitle("Roblox Account Manager")
         self.resize(1180, 760)
@@ -364,16 +365,21 @@ class MainWindow(QMainWindow):
 
     # ---------- Sperre ----------
     def show_lock(self, load_error=""):
+        self.is_locked = True
+        if self.tour is not None:  # ein laufender Rundgang läge sonst über der Passwort-Abfrage
+            self.tour.finish()
         self.lock_page.show_error(load_error)
         self.root.setCurrentWidget(self.lock_page)
         self.lock_page.pw.setFocus()
 
     def unlocked(self):
+        self.is_locked = False
         self.root.setCurrentWidget(self.shell)
         apply_settings(QApplication.instance(), self.bridge.store.settings)
         self.accounts.apply_default_sort()
         self.refresh_state()
         self.goto(self.prefs.get("start_page") or "accounts")
+        maybe_show(self)  # der Rundgang kommt erst nach der Anmeldung, und nur einmal
 
     def lock_now(self):
         res = self.bridge.lock()

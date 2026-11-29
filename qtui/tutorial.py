@@ -219,7 +219,10 @@ class Tour(QWidget):
 
 
 def maybe_show(win, force=False):
-    """Startet den Rundgang, wenn er noch nicht gesehen wurde (oder immer mit force=True)."""
+    """Startet den Rundgang, wenn er noch nicht gesehen wurde (oder immer mit force=True).
+    Solange die Passwort-Abfrage offen ist, passiert nichts. Der Rundgang bleibt dann ungesehen."""
+    if getattr(win, "is_locked", False):
+        return
     s = win.bridge.store.settings
     if not force and s.get("tutorial_seen"):
         return

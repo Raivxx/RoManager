@@ -278,6 +278,29 @@ class QtShellTest(unittest.TestCase):
         with mock.patch.object(qtui_dialogs, "QRadioButton", _RadioButton):
             qtui_dialogs.SetupDialog(self._bridge())
 
+    def test_tour_stops_when_the_window_locks(self):
+        win = self._window(self._bridge())
+        win.start_tour()
+        self.assertIsNotNone(win.tour)
+        win.show_lock()
+        self.assertIsNone(win.tour)
+
+    def test_tour_does_not_start_while_locked(self):
+        bridge = self._bridge()
+        bridge.store.settings["tutorial_seen"] = False
+        win = qtui_window.MainWindow(bridge, locked=True)
+        qtui_tutorial.maybe_show(win)
+        self.assertIsNone(win.tour)
+        self.assertFalse(bridge.store.settings.get("tutorial_seen"))
+
+    def test_tour_starts_once_after_unlocking(self):
+        bridge = self._bridge()
+        bridge.store.settings["tutorial_seen"] = False
+        win = qtui_window.MainWindow(bridge, locked=True)
+        win.unlocked()
+        self.assertIsNotNone(win.tour)
+        self.assertTrue(bridge.store.settings.get("tutorial_seen"))
+
     def test_tour_walks_all_steps_and_finishes(self):
         win = self._window(self._bridge())
         win.start_tour()
