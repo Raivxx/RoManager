@@ -1,4 +1,4 @@
-import hashlib, os, sys, tempfile, unittest
+import hashlib, json, os, sys, tempfile, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -144,6 +144,48 @@ class Check(unittest.TestCase):
         with mock.patch.object(updater, "latest_release", return_value={"tag": "v99.0.0", "version": "99.0.0", "setup": None, "hash": HASH}):
             with self.assertRaises(updater.UpdateError):
                 updater.check()
+
+
+class Notes(unittest.TestCase):
+    def test_only_the_changes_between_the_markers(self):
+        body = ("<!-- changelog -->\r\n### Neu\r\n- Update-Fenster\r\n<!-- /changelog -->\r\n\r\n"
+                "Installation: doppelklicken.\r\n\r\nSHA256: " + HASH)
+        self.assertEqual(updater.display_notes(body), "### Neu\n- Update-Fenster")
+
+    def test_old_release_without_markers_has_no_notes(self):
+        self.assertEqual(updater.display_notes("Doppelklick auf RobloxAccountManager.exe.\nSHA256: " + HASH), "")
+        self.assertEqual(updater.display_notes(None), "")
+        self.assertEqual(updater.display_notes("<!-- changelog -->\nohne Ende"), "")
+
+    def test_long_notes_are_cut_at_a_line(self):
+        items = "".join(f"- Punkt {i} " + "x" * 80 + "\n" for i in range(100))
+        notes = updater.display_notes("<!-- changelog -->\n" + items + "<!-- /changelog -->")
+        self.assertLessEqual(len(notes), updater.MAX_NOTES + 4)
+        self.assertTrue(notes.endswith("…"))
+        self.assertTrue(notes.startswith("- Punkt 0 "))
+        self.assertNotIn("Punkt 99", notes)
+
+    def test_plain_text_for_windows_without_formatting(self):
+        self.assertEqual(updater.plain_notes("### Neu\n- **Fenster** ist neu\n"), "Neu\n• Fenster ist neu")
+
+    def test_repository_link(self):
+        self.assertEqual(updater.repo_url(), "https://github.com/Raivxx/RoManager")
+
+
+class Latest(unittest.TestCase):
+    def test_notes_hash_and_page_come_from_the_release(self):
+        data = {"tag_name": "v99.0.0", "name": "RoManager Manager v99.0.0",
+                "body": "<!-- changelog -->\n### Neu\n- Ding\n<!-- /changelog -->\n\nSHA256: " + HASH,
+                "assets": [{"name": updater.SETUP_NAME, "browser_download_url": "https://github.com/a/setup"}],
+                "html_url": "https://github.com/Raivxx/RoManager/releases/tag/v99.0.0"}
+        raw = json.dumps(data).encode("utf-8")
+        with mock.patch.object(updater, "_open", return_value=Fake(raw, url="https://api.github.com/x")):
+            rel = updater.latest_release()
+        self.assertEqual(rel["version"], "99.0.0")
+        self.assertEqual(rel["notes"], "### Neu\n- Ding")
+        self.assertEqual(rel["hash"], HASH)
+        self.assertEqual(rel["setup"], "https://github.com/a/setup")
+        self.assertEqual(rel["page"], data["html_url"])
 
 
 if __name__ == "__main__":

@@ -560,10 +560,11 @@ class App(tk.Tk):
 
     def _offer_update(self, rel):
         if not self.store.settings.get("auto_update"):
-            notes = rel.get("notes") or "Keine Hinweise im Release."
+            notes = updater.plain_notes(rel.get("notes")) or updater.NO_NOTES
             if not messagebox.askyesno(
                     "Update verfügbar",
                     f"Version {rel['version']} ist verfügbar (du hast {__version__}).\n\n{notes}\n\n"
+                    f"Alle Details auf GitHub: {updater.repo_url()}\n\n"
                     "Jetzt laden und installieren? Accounts und Einstellungen bleiben erhalten, "
                     "das Programm startet danach neu.", parent=self):
                 return

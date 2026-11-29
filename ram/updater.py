@@ -28,6 +28,9 @@ ALLOWED_HOSTS = {
 }
 UA = "RobloxAccountManager-Updater"
 CREATE_NO_WINDOW = 0x08000000  # kein Konsolenfenster, auch nicht fuer Kind-Programme
+NOTES_START, NOTES_END = "<!-- changelog -->", "<!-- /changelog -->"  # Markierungen um die Aenderungen im Release
+MAX_NOTES = 4000  # Zeichen; mehr passt nicht sinnvoll in das Update-Fenster
+NO_NOTES = "Zu dieser Version gibt es keine Liste der Änderungen. Die Details stehen auf der Release-Seite."
 
 
 class UpdateError(Exception):
@@ -53,6 +56,39 @@ def parse_setup_hash(notes):
     """Liest die SHA-256-Pruefsumme des Installers aus der Beschreibung des Releases."""
     m = re.search(r"SHA256[^\n]*?\b([0-9a-fA-F]{64})\b", str(notes or ""))
     return m.group(1).lower() if m else ""
+
+
+def repo_url() -> str:
+    """Startseite des GitHub-Repositorys, in dem die Releases liegen."""
+    return f"https://github.com/{UPDATE_REPO}"
+
+
+def display_notes(body) -> str:
+    """Die Aenderungen aus der Release-Beschreibung, so wie das Update-Fenster sie zeigt.
+    Gezaehlt wird nur der Text zwischen den Markierungen; Pruefsumme und Installationshinweis stehen ausserhalb."""
+    text = str(body or "").replace("\r\n", "\n")
+    start = text.find(NOTES_START)
+    end = text.find(NOTES_END, start + len(NOTES_START)) if start >= 0 else -1
+    if start < 0 or end < 0:
+        return ""
+    text = text[start + len(NOTES_START):end].strip()
+    if len(text) > MAX_NOTES:
+        cut = text[:MAX_NOTES]
+        nl = cut.rfind("\n")
+        if nl > MAX_NOTES // 2:  # lieber an einer Zeile enden als mitten im Satz
+            cut = cut[:nl]
+        text = cut.rstrip() + "\n\n…"
+    return text
+
+
+def plain_notes(md) -> str:
+    """Dieselben Aenderungen als Klartext, fuer Fenster ohne Formatierung (Tk-Fallback)."""
+    lines = []
+    for line in str(md or "").split("\n"):
+        line = re.sub(r"^\s*#{1,6}\s*", "", line)
+        line = re.sub(r"^\s*[-*]\s+", "• ", line)
+        lines.append(line.replace("**", ""))
+    return "\n".join(lines).strip()
 
 
 def host_ok(url):
@@ -87,7 +123,7 @@ def latest_release() -> dict:
     body = data.get("body") or ""
     assets = {a.get("name"): a.get("browser_download_url") for a in data.get("assets") or []}
     return {"tag": tag, "version": tag.lstrip("vV"), "name": data.get("name") or tag,
-            "notes": body.strip()[:1200], "setup": assets.get(SETUP_NAME),
+            "notes": display_notes(body), "setup": assets.get(SETUP_NAME),
             "hash": parse_setup_hash(body), "page": data.get("html_url") or ""}
 
 

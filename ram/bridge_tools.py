@@ -140,7 +140,7 @@ class ToolsApi:
         if rel is None:
             return {"ok": True, "current": True, "version": __version__}
         return {"ok": True, "current": False, "version": rel["version"],
-                "notes": rel.get("notes") or "Keine Hinweise im Release."}
+                "notes": rel.get("notes") or "", "page": rel.get("page") or "", "repo": updater.repo_url()}
 
     def update_check_start(self):
         """Wie update_check, aber als Hintergrundaufgabe: die Qt-Oberfläche friert dabei nicht ein."""
