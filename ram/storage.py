@@ -155,6 +155,26 @@ def read_secure_json(path: str):
     return obj
 
 
+def read_backup(path, password) -> dict:
+    """Liest und entschluesselt ein Backup, ohne etwas zu aendern. Wirft StorageError bei falschem Passwort oder kaputter Datei."""
+    if not Fernet:
+        raise StorageError("Paket 'cryptography' fehlt")
+    if not password:
+        raise StorageError("Passwort erforderlich")
+    try:
+        with open(path, encoding="utf-8") as f:
+            env = json.load(f)
+        raw = Fernet(_kdf(password, base64.b64decode(env["salt"]))).decrypt(env["data"].encode())
+        data = json.loads(raw.decode())
+    except InvalidToken:
+        raise StorageError("Falsches Passwort")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise StorageError("Keine gueltige Backup-Datei")
+    if not isinstance(data, dict) or not isinstance(data.get("accounts", []), list):
+        raise StorageError("Keine gueltige Backup-Datei")
+    return data
+
+
 class Store:
     """Dateiformat: JSON-Huelle {mode, salt, data}.
     mode: plain | dpapi | password"""
@@ -312,17 +332,7 @@ class Store:
 
     def import_backup(self, path, password) -> int:
         """Fuehrt Accounts, Spiele und Profile zusammen. Gibt Anzahl neuer Accounts zurueck."""
-        if not Fernet:
-            raise StorageError("Paket 'cryptography' fehlt")
-        try:
-            with open(path, encoding="utf-8") as f:
-                env = json.load(f)
-            raw = Fernet(_kdf(password, base64.b64decode(env["salt"]))).decrypt(env["data"].encode())
-        except InvalidToken:
-            raise StorageError("Falsches Passwort")
-        except (OSError, ValueError, KeyError):
-            raise StorageError("Keine gueltige Backup-Datei")
-        data = json.loads(raw.decode())
+        data = read_backup(path, password)
         new = 0
         for a in data.get("accounts", []):
             if not self.find(a["user_id"]):
@@ -330,6 +340,6 @@ class Store:
             self.upsert(a)
         for key, ident in (("games", "place"), ("profiles", "name")):
             have = {x.get(ident) for x in self.lib[key]}
-            self.lib[key] += [x for x in data.get("lib", {}).get(key, []) if x.get(ident) not in have]
+            self.lib[key] += [x for x in (data.get("lib") or {}).get(key, []) if x.get(ident) not in have]
         self.save_library()
         return new

@@ -1,9 +1,9 @@
 """Tests der Seiten-Brücke: Aufgaben, Start, Einrichtung, Spiele, Server, Grafik, Import und Export.
 Netzwerk und Roblox werden durch Attrappen ersetzt - nichts wird gestartet oder geladen."""
-import csv, json, os, tempfile, time, unittest
+import csv, json, os, tempfile, time, unittest, zipfile
 from unittest import mock
 
-from ram import api, bridge, flags, rbxsettings, roblox, schema
+from ram import api, bridge, bridge_tools, browser, flags, rbxsettings, roblox, schema
 from ram.bridge import Bridge
 from ram.jobs import Jobs
 from ram.storage import Store
@@ -380,6 +380,78 @@ class ImportAndExportTest(unittest.TestCase):
         b = Bridge(make_store(), updates=False)
         self.assertFalse(b.update_check()["ok"])
         self.assertNotIn("auto_update", [r["key"] for c in b.settings_schema()["categories"] for r in c["items"]])
+
+
+class ToolsReportTest(unittest.TestCase):
+    """Werkzeuge: Auswertungen, Verlauf als Tabelle, Backup-Prüfung, Diagnosepaket und Roblox-Ordner."""
+
+    def _bridge(self):
+        accs = accs_sample()
+        accs[0]["cookie"] = COOKIE  # echtes Cookie-Format, damit die Schwärzung im Protokoll geprüft wird
+        b = Bridge(make_store(accs))
+        b.store.lib["history"] = [{"t": int(time.time()), "users": [1, 2], "place": "99", "job": "", "name": "Spiel"}]
+        return b
+
+    def test_reports_read_only(self):
+        b = self._bridge()
+        before = json.dumps(b.store.accounts, sort_keys=True)
+        self.assertIn("Gone", b.tools_health()["text"])
+        groups = b.tools_groups()["text"]
+        self.assertIn("**Alt**: 2 Konten, 1 gültig, 1 abgelaufen, 5 Robux", groups)
+        self.assertIn("**Main**: 1 Konto, 1 gültig, 0 abgelaufen, 10 Robux", groups)
+        self.assertIn("**Alpha**: 1 in 7 Tagen, 1 in 30 Tagen", b.tools_starts()["text"])
+        self.assertIn("Ctrl+F", b.tools_shortcuts()["text"])
+        self.assertIn("Gesamt", b.tools_storage()["text"])
+        self.assertEqual(b.tools_names(), {"ok": True, "text": "Alpha\nBeta\nGone", "count": 3})
+        self.assertEqual(json.dumps(b.store.accounts, sort_keys=True), before)
+
+    def test_history_csv_without_cookies(self):
+        b = self._bridge()
+        path = os.path.join(tempfile.mkdtemp(), "verlauf.csv")
+        self.assertEqual(b.history_csv(path), {"ok": True, "count": 1})
+        with open(path, encoding="utf-8-sig") as f:
+            text = f.read()
+        self.assertIn("Alpha, Beta", text)
+        self.assertNotIn("ABCDEF0123", text)
+
+    def test_backup_check_good_and_wrong_password(self):
+        b = self._bridge()
+        path = os.path.join(tempfile.mkdtemp(), "b.ramb")
+        self.assertTrue(b.backup_export(path, "geheim123")["ok"])
+        before = len(b.store.accounts)
+        res = b.backup_check(path, "geheim123")
+        self.assertTrue(res["ok"])
+        self.assertIn("Das Backup ist in Ordnung", res["text"])
+        self.assertIn("(0 neu, 3 schon vorhanden)", res["text"])
+        self.assertEqual(len(b.store.accounts), before)
+        self.assertEqual(b.backup_check(path, "falsch-falsch"), {"ok": False, "error": "Falsches Passwort"})
+
+    def test_diagnostic_zip_without_secrets(self):
+        b = self._bridge()
+        b.store.settings["proxy"] = "http://user:GEHEIM@10.0.0.1:8080"
+        d = tempfile.mkdtemp()
+        log = os.path.join(d, "log.txt")
+        with open(log, "w", encoding="utf-8") as f:
+            f.write(f"Start {COOKIE} Alpha\nProxy http://user:GEHEIM@10.0.0.1:8080\n")
+        out = os.path.join(d, "diag.zip")
+        with mock.patch.object(browser, "LOG_FILE", log):
+            self.assertTrue(b.tools_diagnostic(out)["ok"])
+        with zipfile.ZipFile(out) as z:
+            blob = "".join(z.read(n).decode("utf-8") for n in z.namelist())
+        for secret in ("ABCDEF0123", "GEHEIM", "10.0.0.1", "Alpha"):
+            self.assertNotIn(secret, blob)
+        self.assertIn("[entfernt]", blob)
+
+    def test_open_roblox_folder(self):
+        d = tempfile.mkdtemp()
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": d}):
+            missing = Bridge(make_store()).tools_open("roblox")
+            self.assertFalse(missing["ok"])
+            self.assertIn("Roblox-Ordner", missing["error"])
+            os.makedirs(os.path.join(d, "Roblox"))
+            with mock.patch.object(bridge_tools, "_open_path") as opened:
+                self.assertTrue(Bridge(make_store()).tools_open("roblox")["ok"])
+        opened.assert_called_once_with(os.path.join(d, "Roblox"))
 
 
 if __name__ == "__main__":

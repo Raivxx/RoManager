@@ -1,8 +1,8 @@
 """Werkzeuge für die Webansicht: Backup, CSV, Einstellungsdateien, Roblox steuern, Updates (Mixin der Brücke)."""
 import csv, json, os, subprocess, sys, threading
 
-from . import __version__, browser, logic, rbxsettings, roblox, schema, updater
-from .storage import APPDIR, BACKUP_DIR, DEFAULT_SETTINGS, StorageError
+from . import __version__, browser, logic, rbxsettings, reports, roblox, schema, updater
+from .storage import APPDIR, BACKUP_DIR, DEFAULT_SETTINGS, StorageError, read_backup
 
 
 def _open_path(path: str):
@@ -14,7 +14,8 @@ def _open_path(path: str):
         subprocess.run(["xdg-open", path])
 
 
-TOOL_PATHS = {"data": lambda: APPDIR, "backups": lambda: BACKUP_DIR, "log": lambda: browser.LOG_FILE}
+TOOL_PATHS = {"data": lambda: APPDIR, "backups": lambda: BACKUP_DIR, "log": lambda: browser.LOG_FILE,
+              "roblox": lambda: rbxsettings.roblox_dir()}
 
 
 class ToolsApi:
@@ -25,14 +26,16 @@ class ToolsApi:
                 "windows": sys.platform == "win32"}
 
     def tools_open(self, name):
-        """Öffnet einen Ordner oder die Protokolldatei im System."""
+        """Öffnet einen Ordner (Daten, Backups, Roblox) oder die Protokolldatei im System."""
         getter = TOOL_PATHS.get(name)
         if getter is None:
             return {"ok": False, "error": "Unbekanntes Ziel"}
         path = getter()
         if name in ("data", "backups"):
             os.makedirs(path, exist_ok=True)
-        elif not os.path.exists(path):
+        elif name == "roblox" and not os.path.isdir(path):
+            return {"ok": False, "error": "Den Roblox-Ordner gibt es noch nicht. Starte Roblox einmal."}
+        elif name == "log" and not os.path.exists(path):
             return {"ok": False, "error": "Noch kein Protokoll vorhanden"}
         try:
             _open_path(path)
@@ -125,6 +128,65 @@ class ToolsApi:
         self.store.save_settings()
         self._apply_runtime()
         return {"ok": True, "count": len(clean)}
+
+    # ---------- Auswertungen (lesen nur, ändern nichts) ----------
+    def tools_health(self):
+        return {"ok": True, "text": reports.health_report(self.store.accounts)}
+
+    def tools_groups(self):
+        return {"ok": True, "text": reports.group_report(self.store.accounts)}
+
+    def tools_starts(self):
+        return {"ok": True, "text": reports.starts_report(self.store.lib.get("history", []), self.store.accounts)}
+
+    def tools_shortcuts(self):
+        return {"ok": True, "text": reports.shortcuts_text(self.store.settings)}
+
+    def tools_storage(self):
+        s = self.store
+        items = [
+            ("Konten und Einstellungen", sum(reports.file_size(p) for p in (s.data_file, s.settings_file, s.library_file))),
+            ("Backups", reports.folder_size(os.path.join(os.path.dirname(s.data_file), "backups"))),
+            ("Browser für den Login", reports.folder_size(browser.CHROMIUM_DIR)),
+            ("Protokoll", reports.file_size(browser.LOG_FILE)),
+            ("Roblox-Protokolle", reports.folder_size(os.path.join(rbxsettings.roblox_dir(), "logs"))),
+        ]
+        return {"ok": True, "text": reports.storage_report(items)}
+
+    def tools_names(self):
+        text = reports.names_text(self.store.accounts)
+        return {"ok": True, "text": text, "count": len(text.splitlines())}
+
+    def history_csv(self, path):
+        rows = reports.history_rows(self.store.lib.get("history", []), self.store.accounts)
+        try:
+            with open(path, "w", newline="", encoding="utf-8-sig") as f:
+                csv.writer(f, delimiter=";").writerows(rows)
+        except OSError as ex:
+            return {"ok": False, "error": str(ex)}
+        return {"ok": True, "count": len(rows) - 1}
+
+    def tools_diagnostic(self, path):
+        s = self.store
+        # Diese Werte kommen nicht ins Protokoll (werden dort entfernt), auch wenn Roblox oder der Browser sie nennt.
+        secrets = [a.get("cookie") for a in s.accounts] + [a.get("username") for a in s.accounts]
+        secrets.append(s.settings.get("proxy"))
+        try:
+            reports.write_diagnostic_zip(path, reports.diagnostic_info(s.accounts, s.settings),
+                                         reports.settings_for_diagnostic(s.settings), browser.LOG_FILE,
+                                         secrets=secrets, home=os.path.expanduser("~"))
+        except OSError as ex:
+            return {"ok": False, "error": str(ex)}
+        return {"ok": True}
+
+    def backup_check(self, path, password):
+        """Prüft ein Backup mit Passwort. Es wird nichts eingespielt."""
+        try:
+            data = read_backup(path, password)
+        except (StorageError, OSError) as ex:
+            return {"ok": False, "error": str(ex)}
+        known = {str(a.get("user_id")) for a in self.store.accounts}
+        return {"ok": True, "text": reports.backup_report(data, known)}
 
     # ---------- Updates ----------
     def update_check(self):
