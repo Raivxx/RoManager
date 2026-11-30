@@ -121,6 +121,8 @@ QLabel[role="rowtitle"] {{ font-weight: 600; }}
 QFrame[role="savebar"] {{ background: {PANEL_HI}; border: 1px solid {LINE}; border-radius: 12px; }}
 QFrame[role="vsep"] {{ background: {LINE}; border: 0; max-width: 1px; min-width: 1px; }}
 QFrame#navIndicator {{ background: {teal}; border: 0; border-radius: 1px; }}
+QFrame[role="accentbar"] {{ background: {teal}; border: 0; max-height: 3px; min-height: 3px; }}
+QLabel[role="accent"] {{ color: {teal}; font-weight: 700; }}
 QLineEdit:hover, QComboBox:hover {{ border-color: #36414d; }}
 QScrollBar::handle:vertical:hover {{ background: #3a4550; }}
 """

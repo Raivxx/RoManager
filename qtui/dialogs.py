@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QDialog, QFrame,
 from ram import __version__, updater
 
 from .common import Switch, button, caption, copy_text, wait_job
-from .theme import AMBER, BLUE, MUTED, RED, TEAL
+from .theme import AMBER, BLUE, MUTED, RED
 
 
 def _err_label():
@@ -143,8 +143,8 @@ class CookieDialog(QDialog):
 
 
 # ---------- Update ----------
-# Farbe je Abschnitt im Update-Fenster. Die Schlüssel sind klein geschrieben.
-SECTION_COLORS = {"neu": TEAL, "geändert": BLUE, "behoben": AMBER, "entfernt": RED}
+# Feste Farbe je Abschnitt im Update-Fenster (klein geschrieben). „Neu“ nimmt die Akzentfarbe der Einstellungen.
+SECTION_COLORS = {"geändert": BLUE, "behoben": AMBER, "entfernt": RED}
 
 
 class UpdateDialog(QDialog):
@@ -158,9 +158,8 @@ class UpdateDialog(QDialog):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        accent = QFrame()  # schmale Akzentlinie oben, in der Farbe des Programms
-        accent.setFixedHeight(3)
-        accent.setStyleSheet(f"background: {TEAL}; border: 0;")
+        accent = QFrame()  # schmale Akzentlinie oben, in der Akzentfarbe der Einstellungen
+        accent.setProperty("role", "accentbar")
         outer.addWidget(accent)
         col = QVBoxLayout()
         col.setContentsMargins(26, 20, 26, 20)
@@ -176,7 +175,7 @@ class UpdateDialog(QDialog):
         intro.setProperty("role", "muted")
         col.addWidget(intro)
 
-        col.addWidget(caption("Was ist neu", "section"))
+        col.addWidget(caption("Was sich ändert", "section"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -221,6 +220,7 @@ class UpdateDialog(QDialog):
 
     def _section(self, name, items):
         """Eine Karte mit der Überschrift eines Abschnitts und seinen Punkten."""
+        neu = name.lower() == "neu"
         color = SECTION_COLORS.get(name.lower(), MUTED)
         card = QFrame()
         card.setProperty("role", "panel")
@@ -229,7 +229,10 @@ class UpdateDialog(QDialog):
         box.setSpacing(8)
         head = QHBoxLayout()
         label = QLabel(name)
-        label.setStyleSheet(f"color: {color}; font-weight: 700;")
+        if neu:
+            label.setProperty("role", "accent")
+        else:
+            label.setStyleSheet(f"color: {color}; font-weight: 700;")
         count = QLabel(str(len(items)))
         count.setProperty("role", "muted")
         head.addWidget(label)
@@ -242,7 +245,10 @@ class UpdateDialog(QDialog):
         grid.setColumnStretch(1, 1)
         for row, text in enumerate(items):
             dot = QLabel("•")
-            dot.setStyleSheet(f"color: {color};")
+            if neu:
+                dot.setProperty("role", "accent")
+            else:
+                dot.setStyleSheet(f"color: {color};")
             line = QLabel(text)
             line.setWordWrap(True)
             line.setTextFormat(Qt.PlainText)

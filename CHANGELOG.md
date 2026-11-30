@@ -3,6 +3,11 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.16.2 (30.11.2026)
+
+### Geändert
+- Das Update-Fenster nimmt für Akzente die Farbe aus den Einstellungen, so wie die Schaltflächen.
+
 ## 2.16.1 (30.11.2026)
 
 ### Geändert
