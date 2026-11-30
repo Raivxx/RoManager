@@ -171,7 +171,7 @@ class GraphicsApi:
             gfx["managed"] = []
             self.store.save_settings()
             gfxjournal.mark_migrated()
-        except (OSError, ValueError) as ex:
+        except Exception as ex:  # noqa - die Umstellung darf den Start nie verhindern, sie wird beim nächsten Start erneut versucht
             browser.log(f"Grafik-Umstellung: {ex!r}")
 
     def gfx_on_exit(self):

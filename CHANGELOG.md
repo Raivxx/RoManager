@@ -3,6 +3,11 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.16.4 (30.11.2026)
+
+### Behoben
+- Der Manager startet wieder. Nach dem Update auf 2.16.3 ließ er sich nicht öffnen, wenn ein FPS-Limit gesetzt war (Fehler „DFIntTaskSchedulerTargetFps“). Die einmalige Umstellung der Grafik-Werte bricht den Start jetzt nicht mehr ab. Wer 2.16.3 nicht öffnen kann, lädt 2.16.4 von der GitHub-Seite herunter.
+
 ## 2.16.3 (30.11.2026)
 
 ### Behoben

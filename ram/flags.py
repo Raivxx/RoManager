@@ -128,16 +128,17 @@ def drop_keys(roblox_dir: str, keys) -> int:
     """Entfernt Eintraege, ohne sie zu merken. Nur fuer die einmalige Umstellung: Werte, die fruehere Versionen
     geschrieben und nie zurueckgesetzt haben. Ihr Ausgangswert ist nicht bekannt. Gibt die Anzahl geaenderter Dateien zurueck."""
     changed = 0
+    wanted = list(dict.fromkeys(keys))  # jeder Name nur einmal: stand er zweimal in der Liste, wäre er beim zweiten Mal schon weg
     for exe in settings_files(roblox_dir):
         path = os.path.join(os.path.dirname(exe), "ClientSettings", "ClientAppSettings.json")
         data = gfxjournal.read_json(path)
         if not data:
             continue  # fehlt oder ist kaputt: nichts anfassen
-        hit = [k for k in keys if k in data]
+        hit = [k for k in wanted if k in data]
         if not hit:
             continue
         for k in hit:
-            data.pop(k)
+            data.pop(k, None)
         try:
             if data:
                 gfxjournal.write_json(path, data)

@@ -190,6 +190,24 @@ class Migration(Base):
         gfxjournal.mark_migrated()
         self.assertTrue(gfxjournal.migrated())
 
+    def test_fps_key_listed_twice_is_removed_once(self):
+        # gfx["managed"] enthält den FPS-Schlüssel, migrate_legacy hängt ihn noch einmal an
+        self._write_json(self.client, {"Fremd": 1, "DFIntTaskSchedulerTargetFps": 240})
+        self.assertEqual(rbxsettings.migrate_legacy(["DFIntTaskSchedulerTargetFps"]), 1)
+        self.assertEqual(self._read_json(self.client), {"Fremd": 1})
+
+    def test_failing_migration_does_not_block_the_start(self):
+        from ram.bridge import Bridge
+        from ram.storage import Store
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = Store(data_file=os.path.join(tmp.name, "a.dat"), settings_file=os.path.join(tmp.name, "s.json"),
+                      library_file=os.path.join(tmp.name, "l.json"))
+        bridge = Bridge(store, updates=False)
+        with mock.patch.object(rbxsettings, "migrate_legacy", side_effect=KeyError("DFIntTaskSchedulerTargetFps")):
+            bridge.migrate_gfx()  # darf den Start nicht abbrechen
+        self.assertFalse(gfxjournal.migrated())  # beim nächsten Start wird es noch einmal versucht
+
     def test_broken_journal_is_set_aside(self):
         os.makedirs(os.path.dirname(self.journal), exist_ok=True)
         with open(self.journal, "w", encoding="utf-8") as f:
