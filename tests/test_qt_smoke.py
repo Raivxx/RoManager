@@ -388,6 +388,17 @@ class QtShellTest(unittest.TestCase):
             self.assertIn(title, titles)
         self.assertEqual(len(page.buttons), len(page.specs))
 
+    def test_update_dialog_has_one_card_per_section(self):
+        win = self._window(self._bridge())
+        rel = {"version": "2.16.1", "notes": "### Neu\n- Eins\n- Zwei\n### Behoben\n- Drei", "page": "https://x"}
+        qtui_dialogs.UpdateDialog(win, rel)  # baut das ganze Fenster einmal durch
+        with mock.patch.object(qtui_dialogs.UpdateDialog, "_section", return_value=mock.MagicMock()) as section:
+            qtui_dialogs.UpdateDialog(win, rel)
+        self.assertEqual([c.args for c in section.call_args_list], [("Neu", ["Eins", "Zwei"]), ("Behoben", ["Drei"])])
+        with mock.patch.object(qtui_dialogs.UpdateDialog, "_section") as section:
+            qtui_dialogs.UpdateDialog(win, {"version": "2.16.1", "notes": ""})
+        section.assert_not_called()
+
     def test_report_dialog_gets_text_or_toast_on_error(self):
         win = self._window(self._bridge())
         page = win.pages["tools"]

@@ -91,6 +91,35 @@ def plain_notes(md) -> str:
     return "\n".join(lines).strip()
 
 
+def _plain_line(text) -> str:
+    """Ein Stueck Markdown als Text: Links bleiben als Wort, Fettdruck und Code verschwinden."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", str(text or ""))
+    return re.sub(r"\*\*|`", "", text).strip()
+
+
+def sections(md) -> list:
+    """Die Aenderungen nach Abschnitten: [(Ueberschrift, [Punkt, ...]), ...]. Jede Ueberschrift (###) beginnt
+    einen Abschnitt, jede Zeile darunter wird ein Punkt. Ohne Ueberschrift heisst der Abschnitt „Änderungen“.
+    Markierungen des Release-Textes und leere Abschnitte fallen weg."""
+    groups, title, items = [], "", []
+    for raw in str(md or "").replace("\r\n", "\n").split("\n"):
+        line = raw.strip()
+        if not line or line in (NOTES_START, NOTES_END):
+            continue
+        head = re.match(r"#{1,6}\s+(.*)$", line)
+        if head:
+            if items:
+                groups.append((title or "Änderungen", items))
+            title, items = _plain_line(head.group(1)), []
+            continue
+        text = _plain_line(re.sub(r"^(?:[-*+]|\d+[.)])\s+", "", line))
+        if text:
+            items.append(text)
+    if items:
+        groups.append((title or "Änderungen", items))
+    return groups
+
+
 def host_ok(url):
     p = urlsplit(url or "")
     return p.scheme == "https" and (p.hostname or "") in ALLOWED_HOSTS

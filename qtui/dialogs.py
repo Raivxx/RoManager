@@ -1,13 +1,15 @@
 """Dialoge: Konto hinzufügen (Auswahl, Cookie, Browser), Import, Ersteinrichtung, Update-Hinweis und Berichte."""
 import webbrowser
 
-from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QPlainTextEdit, QRadioButton, QTableWidget, QTableWidgetItem, QTextBrowser,
-                               QVBoxLayout, QAbstractItemView)
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout,
+                               QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QRadioButton, QScrollArea,
+                               QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
 
 from ram import __version__, updater
 
 from .common import Switch, button, caption, copy_text, wait_job
+from .theme import AMBER, BLUE, MUTED, RED, TEAL
 
 
 def _err_label():
@@ -141,36 +143,72 @@ class CookieDialog(QDialog):
 
 
 # ---------- Update ----------
+# Farbe je Abschnitt im Update-Fenster. Die Schlüssel sind klein geschrieben.
+SECTION_COLORS = {"neu": TEAL, "geändert": BLUE, "behoben": AMBER, "entfernt": RED}
+
+
 class UpdateDialog(QDialog):
-    """Hinweis auf eine neue Version: was sie bringt, wo sie steht, und ob sie jetzt installiert werden soll."""
+    """Hinweis auf eine neue Version: was sie bringt, wo sie steht, und ob sie jetzt installiert werden soll.
+    Die Änderungen stehen in Abschnitten (Neu, Geändert, Behoben), jeder mit eigener Farbe."""
 
     def __init__(self, win, rel):
         super().__init__(win)
         self.setWindowTitle("Update verfügbar")
-        self.setMinimumWidth(560)
-        col = QVBoxLayout(self)
-        col.setSpacing(12)
-        col.addLayout(_heading(self, f"Version {rel['version']} ist verfügbar",
-                               f"Du hast {__version__}. Accounts, Cookies und Einstellungen bleiben erhalten. "
-                               "Das Programm startet nach der Installation neu."))
+        self.setMinimumSize(640, 580)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        accent = QFrame()  # schmale Akzentlinie oben, in der Farbe des Programms
+        accent.setFixedHeight(3)
+        accent.setStyleSheet(f"background: {TEAL}; border: 0;")
+        outer.addWidget(accent)
+        col = QVBoxLayout()
+        col.setContentsMargins(26, 20, 26, 20)
+        col.setSpacing(14)
+        outer.addLayout(col, 1)
+
+        title = QLabel(f"Version {rel.get('version') or ''} ist da")
+        title.setProperty("role", "title")
+        col.addWidget(title)
+        intro = QLabel(f"Du hast {__version__}. Accounts, Cookies und Einstellungen bleiben erhalten. "
+                       "Das Programm startet nach der Installation neu.")
+        intro.setWordWrap(True)
+        intro.setProperty("role", "muted")
+        col.addWidget(intro)
+
         col.addWidget(caption("Was ist neu", "section"))
-        notes = QTextBrowser()
-        notes.setOpenExternalLinks(True)
-        notes.setMarkdown(rel.get("notes") or updater.NO_NOTES)
-        notes.setMinimumHeight(170)
-        notes.setMaximumHeight(330)
-        col.addWidget(notes)
-        links = QHBoxLayout()
-        repo = button("Repository auf GitHub")
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        inner = QWidget()
+        stack = QVBoxLayout(inner)
+        stack.setContentsMargins(0, 0, 8, 0)
+        stack.setSpacing(12)
+        groups = updater.sections(rel.get("notes") or "")
+        for name, items in groups:
+            stack.addWidget(self._section(name, items))
+        if not groups:
+            empty = QLabel(updater.NO_NOTES)
+            empty.setWordWrap(True)
+            empty.setProperty("role", "muted")
+            stack.addWidget(empty)
+        stack.addStretch(1)
+        scroll.setWidget(inner)
+        col.addWidget(scroll, 1)
+
+        check = QLabel("Der Installer wird vor dem Start mit einer Prüfsumme (SHA-256) geprüft.")
+        check.setWordWrap(True)
+        check.setProperty("role", "hint")
+        col.addWidget(check)
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        repo = button("GitHub-Repository")
         repo.clicked.connect(lambda: webbrowser.open(rel.get("repo") or updater.repo_url()))
-        links.addWidget(repo)
+        actions.addWidget(repo)
         if rel.get("page"):
             page = button("Release-Seite")
             page.clicked.connect(lambda: webbrowser.open(rel["page"]))
-            links.addWidget(page)
-        links.addStretch(1)
-        col.addLayout(links)
-        actions = QHBoxLayout()
+            actions.addWidget(page)
         actions.addStretch(1)
         later = button("Später")
         later.clicked.connect(self.reject)
@@ -180,6 +218,38 @@ class UpdateDialog(QDialog):
         actions.addWidget(later)
         actions.addWidget(now)
         col.addLayout(actions)
+
+    def _section(self, name, items):
+        """Eine Karte mit der Überschrift eines Abschnitts und seinen Punkten."""
+        color = SECTION_COLORS.get(name.lower(), MUTED)
+        card = QFrame()
+        card.setProperty("role", "panel")
+        box = QVBoxLayout(card)
+        box.setContentsMargins(18, 14, 18, 14)
+        box.setSpacing(8)
+        head = QHBoxLayout()
+        label = QLabel(name)
+        label.setStyleSheet(f"color: {color}; font-weight: 700;")
+        count = QLabel(str(len(items)))
+        count.setProperty("role", "muted")
+        head.addWidget(label)
+        head.addWidget(count)
+        head.addStretch(1)
+        box.addLayout(head)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(6)
+        grid.setColumnStretch(1, 1)
+        for row, text in enumerate(items):
+            dot = QLabel("•")
+            dot.setStyleSheet(f"color: {color};")
+            line = QLabel(text)
+            line.setWordWrap(True)
+            line.setTextFormat(Qt.PlainText)
+            grid.addWidget(dot, row, 0, Qt.AlignTop)
+            grid.addWidget(line, row, 1)
+        box.addLayout(grid)
+        return card
 
 
 # ---------- Bericht ----------

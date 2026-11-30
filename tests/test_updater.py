@@ -188,5 +188,27 @@ class Latest(unittest.TestCase):
         self.assertEqual(rel["page"], data["html_url"])
 
 
+class Sections(unittest.TestCase):
+    def test_headings_become_groups_with_their_points(self):
+        md = "### Neu\n- Werkzeuge: Konten-Check.\n- Startstatistik.\n\n### Behoben\n- Backup-Fehler.\n"
+        self.assertEqual(updater.sections(md), [("Neu", ["Werkzeuge: Konten-Check.", "Startstatistik."]),
+                                               ("Behoben", ["Backup-Fehler."])])
+
+    def test_markers_links_and_emphasis_are_removed(self):
+        md = ("<!-- changelog -->\n### Geändert\n- **Repo**: [GitHub](https://github.com/x) mit `Code`\n"
+              "<!-- /changelog -->")
+        self.assertEqual(updater.sections(md), [("Geändert", ["Repo: GitHub mit Code"])])
+
+    def test_text_without_heading_and_empty_sections(self):
+        self.assertEqual(updater.sections("- eins\n- zwei"), [("Änderungen", ["eins", "zwei"])])
+        self.assertEqual(updater.sections("### Leer\n### Neu\n- a"), [("Neu", ["a"])])
+        self.assertEqual(updater.sections(""), [])
+        self.assertEqual(updater.sections(None), [])
+
+    def test_release_text_from_display_notes(self):
+        body = "Kopf\n<!-- changelog -->\n### Neu\n- a\n<!-- /changelog -->\nSHA256: " + HASH
+        self.assertEqual(updater.sections(updater.display_notes(body)), [("Neu", ["a"])])
+
+
 if __name__ == "__main__":
     unittest.main()

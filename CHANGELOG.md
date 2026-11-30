@@ -3,6 +3,12 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.16.1 (30.11.2026)
+
+### Geändert
+- Werkzeuge: Die Karten stehen in drei gleich breiten Spalten. Vorher wurde eine Spalte durch den langen Text der Updates-Karte unnötig breit.
+- Das Update-Fenster ist neu: Die Änderungen stehen nach Abschnitten (Neu, Geändert, Behoben), dazu Links zum Repository und zur Release-Seite. Der Installer wird vor dem Start mit einer Prüfsumme geprüft.
+
 ## 2.16.0 (29.11.2026)
 
 ### Neu

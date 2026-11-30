@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea,
-                               QSlider, QSpinBox, QVBoxLayout, QWidget)
+                               QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget)
 
 from ram import __version__, updater
 
@@ -801,6 +801,8 @@ class ToolsPage(BasePage):
         self.outer.addLayout(self.stats_grid)
         self.tiles = QGridLayout()
         self.tiles.setSpacing(14)
+        for c in range(3):
+            self.tiles.setColumnStretch(c, 1)  # drei Spalten gleicher Breite
         inner = QWidget()
         inner_col = QVBoxLayout(inner)
         inner_col.setContentsMargins(0, 0, 0, 0)
@@ -868,6 +870,8 @@ class ToolsPage(BasePage):
                 desc = (f"Installiert ist Version {__version__}. {desc}" if st.get("updates")
                         else "Updates gibt es nur in der Windows-Version.")
             card = panel()
+            # Die Breite folgt den Spalten, nicht dem langen Text: so bleiben alle Karten gleich breit.
+            card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             col = QVBoxLayout(card)
             col.setContentsMargins(16, 14, 16, 14)
             t = QLabel(title)
