@@ -7,7 +7,8 @@ würden sie auch für Roblox gelten, das man außerhalb des Managers startet.
 Deshalb merkt sich der Manager vor jeder Änderung den ursprünglichen Wert in gfx_journal.json und stellt ihn
 später wieder her:
 - Flags und FPS-Limit: sobald der Start vorbei ist (Roblox liest sie nur beim Start ein).
-- Roblox-Optionen: erst wenn kein Roblox mehr läuft, weil Roblox sie beim Beenden selbst speichert.
+- Roblox-Optionen: sobald kein Roblox mehr läuft, weil Roblox sie beim Beenden selbst speichert. Danach werden sie
+  noch eine Weile nachgeprüft (VERIFY), falls Roblox sie verspätet schreibt.
 - „Jetzt anwenden“ gilt bis zum nächsten Roblox-Start, höchstens ARM_LIMIT Sekunden.
 Wird der Manager vorher geschlossen, übernimmt ein kleiner Helfer (main.py --gfx-restore) das Zurücksetzen.
 Alle Zugriffe auf das Journal sind gesperrt, weil Manager und Helfer parallel laufen können.
@@ -30,16 +31,19 @@ GRACE = 60            # Sekunden nach dem letzten Start, bis die Flags zurückge
 LAUNCH_LIMIT = 1800   # ein Start des Managers dauert höchstens so lange; danach gilt er als abgebrochen
 ARM_LIMIT = 4 * 3600  # „Jetzt anwenden“ gilt höchstens so lange
 POLL = 10             # Sekunden zwischen den Prüfungen
+VERIFY = 120          # Sekunden nach dem Beenden, in denen die Roblox-Optionen noch einmal nachgeprüft werden
+COUNT_RETRIES = 6     # so oft darf die Prüfung, ob Roblox läuft, in Folge fehlschlagen, bevor Roblox als beendet gilt
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _lock = threading.RLock()
+_count_errors = 0    # Prüfungen in Folge, die fehlgeschlagen sind
 _watch = None         # der Wächter-Thread, solange noch etwas zurückgestellt werden muss
 
 
 # ---------- Journal ----------
 def _empty():
     return {"flags": {}, "xml": {}, "hold_until": 0, "launching": 0, "launch_since": 0,
-            "armed": False, "armed_until": 0, "migrated": 0}
+            "armed": False, "armed_until": 0, "migrated": 0, "xml_check_until": 0}
 
 
 def _load():
@@ -223,6 +227,9 @@ def _restore_flags(j):
 
 
 def _restore_xml(j):
+    """Schreibt die gemerkten Roblox-Optionen zurück. Gibt (geänderte Dateien, Dateien mit Fehler) zurück.
+    Fehlt eine Datei, wird sie vergessen; eine gesperrte Datei bleibt gemerkt und wird später noch einmal versucht."""
+    changed = failed = 0
     for path, pairs in list(j["xml"].items()):
         try:
             with open(path, encoding="utf-8") as f:
@@ -230,7 +237,9 @@ def _restore_xml(j):
         except OSError:
             if not os.path.exists(path):
                 del j["xml"][path]  # Datei ist weg: nichts mehr zurückzusetzen
-            continue  # sonst gesperrt: beim nächsten Mal wieder versuchen
+            else:
+                failed += 1  # gesperrt: beim nächsten Mal wieder versuchen
+            continue
         new = text
         for key, value in pairs.items():
             tag, _sep, name = key.partition("|")
@@ -240,8 +249,10 @@ def _restore_xml(j):
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(new)
             except OSError:
-                continue  # beim nächsten Mal wieder versuchen
-        del j["xml"][path]
+                failed += 1  # gesperrt: beim nächsten Mal wieder versuchen
+                continue
+            changed += 1
+    return changed, failed
 
 
 def _pending(j):
@@ -256,10 +267,51 @@ def _held(j, now):
 
 
 def _count(running):
-    if running is not None:
-        return running()
+    """Anzahl laufender Roblox-Clients, oder None, wenn die Prüfung gerade fehlschlägt. Nach COUNT_RETRIES Fehlern
+    in Folge gilt Roblox als beendet, damit die Werte nicht für immer stehen bleiben."""
+    global _count_errors
+    try:
+        n = running() if running is not None else _process_count()
+    except (OSError, ValueError, subprocess.SubprocessError) as ex:
+        _count_errors += 1
+        if _count_errors == 1:
+            browser.log(f"Roblox-Prozesse prüfen: {ex!r}")
+        if _count_errors < COUNT_RETRIES:
+            return None
+        if _count_errors == COUNT_RETRIES:
+            browser.log("Roblox-Prozesse lassen sich nicht prüfen, die Roblox-Optionen werden trotzdem zurückgesetzt")
+        return 0
+    _count_errors = 0
+    return n
+
+
+def _process_count():
     from . import roblox  # erst hier, damit der Helfer schlank bleibt
     return roblox.roblox_process_count()
+
+
+def _step_xml(j, count, now):
+    """Roblox-Optionen zurücksetzen, sobald kein Roblox mehr läuft. Roblox speichert sie beim Beenden selbst und kann sie
+    danach noch einmal schreiben, deshalb wird VERIFY Sekunden lang nachgeprüft. Startet vorher wieder ein Roblox, endet
+    die Prüfung: dann lädt Roblox die Werte selbst."""
+    n = count()
+    if n is None:  # die Prüfung ist gerade fehlgeschlagen: später noch einmal
+        return
+    if not j.get("xml_check_until"):
+        if n == 0:
+            changed, failed = _restore_xml(j)
+            if not failed:
+                j["xml_check_until"] = now + VERIFY
+                browser.log(f"Roblox-Optionen zurückgesetzt (geändert: {changed})")
+        return
+    if n > 0:
+        j["xml"], j["xml_check_until"] = {}, 0
+        return
+    changed, failed = _restore_xml(j)
+    if changed:
+        browser.log("Roblox-Optionen nach dem Beenden erneut geschrieben, wieder zurückgesetzt")
+    if not failed and now >= float(j["xml_check_until"]):
+        j["xml"], j["xml_check_until"] = {}, 0
 
 
 def _step(j, running, now):
@@ -272,7 +324,10 @@ def _step(j, running, now):
         return counted[0]
 
     if j.get("armed"):
-        if count() > 0:  # Roblox ist gestartet: die Werte gelten für diesen Start
+        n = count()
+        if n is None:
+            return False
+        if n > 0:  # Roblox ist gestartet: die Werte gelten für diesen Start
             j["armed"] = False
             j["hold_until"] = max(float(j.get("hold_until") or 0), now + GRACE)
         elif now >= float(j.get("armed_until") or 0):
@@ -283,8 +338,8 @@ def _step(j, running, now):
         return False
     if j["flags"]:
         _restore_flags(j)
-    if j["xml"] and count() == 0:
-        _restore_xml(j)
+    if j["xml"]:
+        _step_xml(j, count, now)
     return not _pending(j)
 
 
@@ -315,6 +370,7 @@ def launch_started():
                 j["launch_since"] = time.time()
             j["launching"] = n + 1
             j["armed"] = False
+            j["xml_check_until"] = 0  # ein neuer Start beendet eine laufende Nachprüfung; die Ausgangswerte bleiben
             _save(j)
     except OSError as ex:
         browser.log(f"Grafik-Journal: {ex!r}")
@@ -341,6 +397,7 @@ def arm():
             j = _load()
             j["armed"] = True
             j["armed_until"] = time.time() + ARM_LIMIT
+            j["xml_check_until"] = 0
             _save(j)
     except OSError as ex:
         browser.log(f"Grafik-Journal: {ex!r}")

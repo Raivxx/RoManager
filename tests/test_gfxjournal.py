@@ -104,14 +104,69 @@ class Xml(Base):
         self.assertIn('<int name="GraphicsQualityLevel">7</int>', self._text(self.xml))
         self.assertFalse(gfxjournal.settle(running=running))
         self.assertIn('<int name="GraphicsQualityLevel">7</int>', self._text(self.xml))  # Roblox speichert beim Beenden
-        self.assertTrue(gfxjournal.settle(running=alone))
+        self.assertFalse(gfxjournal.settle(running=alone))  # zurückgesetzt, danach wird noch nachgeprüft
         self.assertEqual(self._text(self.xml), XML)
+        self.assertTrue(gfxjournal.settle(running=alone, now=time.time() + gfxjournal.VERIFY + 5))
 
     def test_fields_the_file_does_not_have_are_left_alone(self):
         self._write_xml()
         rbxsettings.apply_graphics(2, False, 50, 1.5)  # MouseSensitivity steht nicht in der Datei
         self.assertNotIn("MouseSensitivity", self._text(self.xml))
-        self.assertTrue(gfxjournal.settle(running=alone))
+        self.assertFalse(gfxjournal.settle(running=alone))
+        self.assertEqual(self._text(self.xml), XML)
+        self.assertTrue(gfxjournal.settle(running=alone, now=time.time() + gfxjournal.VERIFY + 5))
+
+    def test_a_late_write_by_roblox_is_undone(self):
+        self._write_xml()
+        rbxsettings.apply_graphics(7, True, 20, 0)
+        now = time.time()
+        self.assertFalse(gfxjournal.settle(running=alone, now=now))
+        with open(self.xml, encoding="utf-8") as f:
+            text = f.read()
+        with open(self.xml, "w", encoding="utf-8") as f:  # Roblox schreibt seine Werte erst nach dem Beenden
+            f.write(text.replace('GraphicsQualityLevel">3<', 'GraphicsQualityLevel">7<'))
+        self.assertFalse(gfxjournal.settle(running=alone, now=now + 30))
+        self.assertEqual(self._text(self.xml), XML)
+        self.assertTrue(gfxjournal.settle(running=alone, now=now + gfxjournal.VERIFY + 1))
+
+    def test_a_new_roblox_start_ends_the_check(self):
+        self._write_xml()
+        rbxsettings.apply_graphics(7, True, 20, 0)
+        now = time.time()
+        self.assertFalse(gfxjournal.settle(running=alone, now=now))
+        self.assertTrue(gfxjournal.settle(running=running, now=now + 30))  # ein neuer Start: die Prüfung endet
+        with open(self.xml, encoding="utf-8") as f:
+            text = f.read()
+        with open(self.xml, "w", encoding="utf-8") as f:
+            f.write(text.replace('GraphicsQualityLevel">3<', 'GraphicsQualityLevel">7<'))
+        self.assertTrue(gfxjournal.settle(running=alone, now=now + gfxjournal.VERIFY + 60))
+        self.assertIn('<int name="GraphicsQualityLevel">7</int>', self._text(self.xml))  # Roblox lädt die Werte selbst
+
+    def test_a_new_manager_start_keeps_the_original_values(self):
+        self._write_xml()
+        rbxsettings.apply_graphics(7, True, 20, 0)
+        now = time.time()
+        self.assertFalse(gfxjournal.settle(running=alone, now=now))  # zurückgesetzt, die Nachprüfung läuft
+        gfxjournal.launch_started()
+        rbxsettings.apply_graphics(5, True, 20, 0)  # der Manager startet erneut und schreibt seine Werte
+        gfxjournal.launch_finished()
+        self.assertFalse(gfxjournal.settle(running=running, now=now + 300))
+        self.assertFalse(gfxjournal.settle(running=alone, now=now + 400))
+        self.assertEqual(self._text(self.xml), XML)  # die echten Ausgangswerte, nicht die der ersten Sitzung
+
+    def test_a_failing_process_check_does_not_block_the_restore(self):
+        self._write_xml()
+        rbxsettings.apply_graphics(7, True, 20, 0)
+
+        def broken():
+            raise UnicodeDecodeError("charmap", b"\x81", 0, 1, "zeichen nicht lesbar")
+
+        now = time.time()
+        with mock.patch.object(gfxjournal, "_count_errors", 0):
+            for i in range(gfxjournal.COUNT_RETRIES - 1):
+                self.assertFalse(gfxjournal.settle(running=broken, now=now + i))  # wird wiederholt, ohne zu werfen
+            self.assertIn('<int name="GraphicsQualityLevel">7</int>', self._text(self.xml))
+            self.assertFalse(gfxjournal.settle(running=broken, now=now + gfxjournal.COUNT_RETRIES))  # gilt als beendet
         self.assertEqual(self._text(self.xml), XML)
 
 

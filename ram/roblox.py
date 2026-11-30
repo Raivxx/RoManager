@@ -380,7 +380,9 @@ def _last_error() -> int:
 def _run_hidden(args):
     import subprocess
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    return subprocess.run(args, capture_output=True, text=True, creationflags=flags, timeout=15)
+    # Windows schreibt Meldungen in der OEM-Codepage, zum Beispiel „ausgeführt“ mit ü. Eine Meldung, die die
+    # Systemsprache nicht lesen kann, darf die Prüfung nicht abbrechen: ersetzen statt werfen.
+    return subprocess.run(args, capture_output=True, text=True, errors="replace", creationflags=flags, timeout=15)
 
 
 def roblox_process_count() -> int:

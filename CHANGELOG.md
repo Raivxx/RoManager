@@ -3,6 +3,12 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.16.5 (30.11.2026)
+
+### Behoben
+- Roblox-Optionen (Qualität, Vollbild, Lautstärke, Maus) stellt der Manager nach dem Start über den Manager wieder auf deine Werte von vorher. Schreibt Roblox sie beim Beenden erneut, prüft der Manager noch zwei Minuten lang nach und stellt sie wieder her.
+- Bei Umlauten in der Windows-Meldung, die die Prüfung „läuft Roblox?“ liefert, konnte der Manager die Roblox-Optionen nicht zurücksetzen. Die Prüfung bricht jetzt nicht mehr ab.
+
 ## 2.16.4 (30.11.2026)
 
 ### Behoben
