@@ -3,7 +3,7 @@ Netzwerk und Roblox werden durch Attrappen ersetzt - nichts wird gestartet oder 
 import csv, json, os, tempfile, time, unittest, zipfile
 from unittest import mock
 
-from ram import api, bridge, bridge_tools, browser, flags, rbxsettings, roblox, schema
+from ram import api, bridge, bridge_tools, browser, flags, gfxjournal, rbxsettings, roblox, schema
 from ram.bridge import Bridge
 from ram.jobs import Jobs
 from ram.storage import Store
@@ -137,8 +137,16 @@ class SchemaTest(unittest.TestCase):
         self.assertNotIn("auto_update", keys_off)
 
 
+def isolate_journal(test):
+    """Das echte Journal im AppData-Ordner nie anfassen."""
+    patch = mock.patch.object(gfxjournal, "JOURNAL", os.path.join(tempfile.mkdtemp(), "gfx_journal.json"))
+    patch.start()
+    test.addCleanup(patch.stop)
+
+
 class LaunchTest(unittest.TestCase):
     def setUp(self):
+        isolate_journal(self)
         self.b = Bridge(make_store(accs_sample(), {"multi_roblox": True, "launch_delay": 0}))
         self.patch_apply = mock.patch.object(rbxsettings, "apply_for", return_value=[])
         self.patch_apply.start()
@@ -297,6 +305,7 @@ class ServersTest(unittest.TestCase):
 
 class GraphicsTest(unittest.TestCase):
     def setUp(self):
+        isolate_journal(self)
         self.b = Bridge(make_store())
 
     def test_state_is_json(self):

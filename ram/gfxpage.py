@@ -2,7 +2,7 @@
 import json, os, tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from . import flags, rbxsettings
+from . import flags, gfxjournal, rbxsettings
 from .pages import Page
 from .theme import FONT, FONT_B, FONT_H2, FONT_S, P, RButton
 from .widgets import ScrollFrame, Switch, card
@@ -256,6 +256,7 @@ class GraphicsPage(Page):
             return
         s = self.app.store.settings
         gfx = s["gfx"]
+        gfxjournal.arm()  # die Werte gelten für den nächsten Roblox-Start und werden danach zurückgesetzt
         n, managed = flags.apply(flags.compute(gfx["active"], gfx["custom"]), gfx.get("managed"), rbxsettings.roblox_dir())
         gfx["managed"] = managed
         s_ok = rbxsettings.apply_graphics(s["graphics_quality"], s["fullscreen"], s["volume"], s["mouse_sensitivity"]) if s["apply_settings"] else None
@@ -269,11 +270,12 @@ class GraphicsPage(Page):
         if not messagebox.askyesno("Flags entfernen", "Alle vom Manager gesetzten Flags aus Roblox entfernen und alle Schalter ausschalten?"):
             return
         gfx = self.app.store.settings["gfx"]
-        flags.apply({}, gfx.get("managed"), rbxsettings.roblox_dir())
+        gfxjournal.disarm()
         gfx.update(managed=[], active={}, custom={})
         for v in self.act.values():
             v.set(False)
         self.txt.delete("1.0", "end")
         self.app.store.save_settings()
+        gfxjournal.settle()  # stellt die Roblox-Werte auf die Originale zurück, sobald kein Start mehr läuft
         self._status()
         self.app.toast_msg("Alle Flags entfernt", "ok")

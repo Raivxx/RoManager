@@ -1,6 +1,8 @@
 """Tests der Brücke zur Webansicht - ohne Netzwerk und ohne Fenster."""
 import os, tempfile, unittest, json
+from unittest import mock
 
+from ram import gfxjournal
 from ram.bridge import Bridge
 from ram.storage import Store
 
@@ -33,6 +35,9 @@ class FakeJob:
 
 class BridgeTest(unittest.TestCase):
     def setUp(self):
+        patch = mock.patch.object(gfxjournal, "JOURNAL", os.path.join(tempfile.mkdtemp(), "gfx_journal.json"))  # nie das echte Journal
+        patch.start()
+        self.addCleanup(patch.stop)
         self.b = Bridge(make_store([dict(a) for a in ACCS]))
 
     def _patch(self, obj, name, value):

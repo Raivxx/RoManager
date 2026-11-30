@@ -1,7 +1,7 @@
 """Roblox-Client-Einstellungen vor dem Start setzen: FPS-Limit, Grafikqualitaet, Vollbild, Lautstaerke."""
-import glob, json, os, re
+import glob, json, os
 
-from . import flags
+from . import flags, gfxjournal
 
 QUALITY_LABELS = ["Auto"] + [str(i) for i in range(1, 11)]
 
@@ -18,6 +18,7 @@ def apply_fps(fps: int) -> int:
         folder = os.path.join(os.path.dirname(exe), "ClientSettings")
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, "ClientAppSettings.json")
+        gfxjournal.remember_json(path, ["DFIntTaskSchedulerTargetFps"])  # Originalwert merken, bevor er geändert wird
         data = {}
         if os.path.exists(path):
             try:
@@ -32,28 +33,31 @@ def apply_fps(fps: int) -> int:
     return n
 
 
-def _set_xml(text: str, tag: str, name: str, value) -> str:
-    pat = re.compile(rf'(<{tag} name="{name}">)[^<]*(</{tag}>)')
-    return pat.sub(lambda m: f"{m.group(1)}{value}{m.group(2)}", text)
-
-
 def apply_graphics(quality: int, fullscreen: bool, volume: int, mouse: float = 0) -> bool:
-    """quality 0 = Auto, 1-10. volume 0-100. Gibt False zurueck, wenn die Datei fehlt."""
+    """quality 0 = Auto, 1-10. volume 0-100. Gibt False zurueck, wenn die Datei fehlt. Die Originalwerte merkt sich gfxjournal."""
     files = glob.glob(os.path.join(roblox_dir(), "GlobalBasicSettings_*.xml"))
     if not files:
         return False
+    changes = [("token", "SavedQualityLevel", int(quality)), ("int", "GraphicsQualityLevel", int(quality)),
+               ("bool", "Fullscreen", "true" if fullscreen else "false"),
+               ("float", "MasterVolume", round(volume / 100, 2))]
+    if mouse and mouse > 0:
+        changes.append(("float", "MouseSensitivity", round(float(mouse), 3)))
     for path in files:
+        gfxjournal.remember_xml(path, [(tag, name) for tag, name, _value in changes])
         with open(path, encoding="utf-8") as f:
             txt = f.read()
-        txt = _set_xml(txt, "token", "SavedQualityLevel", int(quality))
-        txt = _set_xml(txt, "int", "GraphicsQualityLevel", int(quality))
-        txt = _set_xml(txt, "bool", "Fullscreen", "true" if fullscreen else "false")
-        txt = _set_xml(txt, "float", "MasterVolume", round(volume / 100, 2))
-        if mouse and mouse > 0:
-            txt = _set_xml(txt, "float", "MouseSensitivity", round(float(mouse), 3))
+        for tag, name, value in changes:
+            txt = gfxjournal.set_xml_value(txt, tag, name, value)
         with open(path, "w", encoding="utf-8") as f:
             f.write(txt)
     return True
+
+
+def migrate_legacy(managed) -> int:
+    """Einmal nach dem Update: entfernt Werte, die frühere Versionen ohne Zurücksetzen geschrieben haben.
+    Ihr Ausgangswert ist unbekannt; danach fehlen sie, wie bei einer frischen Roblox-Installation."""
+    return flags.drop_keys(roblox_dir(), list(managed or []) + [gfxjournal.FPS_KEY])
 
 
 def gfx_active(settings: dict, account: dict | None = None):

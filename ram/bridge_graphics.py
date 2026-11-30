@@ -1,7 +1,7 @@
 """Grafik-Flags, Presets, Roblox-Optionen und der AFK-Modus für die Webansicht (Mixin der Brücke)."""
 import json, os, sys, time
 
-from . import flags, rbxsettings
+from . import browser, flags, gfxjournal, rbxsettings
 
 
 class GraphicsApi:
@@ -114,6 +114,7 @@ class GraphicsApi:
             return res
         s = self.store.settings
         gfx = self._gfx()
+        gfxjournal.arm()  # vor dem Schreiben: die Werte gelten für den nächsten Roblox-Start und werden danach zurückgesetzt
         n, managed = flags.apply(flags.compute(gfx["active"], gfx["custom"]), gfx.get("managed"), rbxsettings.roblox_dir())
         gfx["managed"] = managed
         if s.get("apply_settings"):
@@ -151,11 +152,31 @@ class GraphicsApi:
         return {"ok": True}
 
     def gfx_reset(self):
+        """Schaltet alle Grafik-Einträge aus und stellt die Roblox-Werte auf die Originale zurück, sobald kein Start mehr läuft."""
         gfx = self._gfx()
-        flags.apply({}, gfx.get("managed"), rbxsettings.roblox_dir())
+        gfxjournal.disarm()
         gfx.update(managed=[], active={}, custom={})
         self.store.save_settings()
+        gfxjournal.settle()
         return {"ok": True}
+
+    def migrate_gfx(self):
+        """Einmal nach dem Update: alte Manager-Werte entfernen, die frühere Versionen nie zurückgesetzt haben.
+        Schlägt das fehl, bleibt die Umstellung offen und wird beim nächsten Start noch einmal versucht."""
+        try:
+            if gfxjournal.migrated():
+                return
+            gfx = self._gfx()
+            rbxsettings.migrate_legacy(gfx.get("managed"))
+            gfx["managed"] = []
+            self.store.save_settings()
+            gfxjournal.mark_migrated()
+        except (OSError, ValueError) as ex:
+            browser.log(f"Grafik-Umstellung: {ex!r}")
+
+    def gfx_on_exit(self):
+        """Beim Schließen des Managers: die Roblox-Werte zurücksetzen, soweit das schon geht."""
+        gfxjournal.on_exit()
 
     def gfx_read_current(self):
         """Liest die ClientAppSettings.json der neuesten Roblox-Version (nur lesen)."""

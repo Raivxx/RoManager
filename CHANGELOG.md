@@ -3,6 +3,16 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.16.3 (30.11.2026)
+
+### Behoben
+- Roblox, das du nicht über den Manager startest, nutzt wieder deine eigenen Grafikeinstellungen. Der Manager merkt sich die Werte vor jeder Änderung und stellt sie danach zurück. Werte aus früheren Versionen entfernt er beim ersten Start.
+- Das Update-Fenster erscheint nicht mehr von selbst. Beim Start gibt es nur eine Meldung, wenn eine neue Version da ist. Das Fenster mit den Änderungen öffnet der Knopf „Installieren“ in den Werkzeugen.
+
+### Geändert
+- „Jetzt anwenden“ gilt für den nächsten Roblox-Start und wird danach zurückgesetzt.
+- Roblox-Optionen (Qualität, Vollbild, Lautstärke, Maus), die frühere Versionen geschrieben haben, lassen sich nicht zurückholen. Einmal in Roblox neu einstellen, dann merkt sich der Manager diese Werte.
+
 ## 2.16.2 (30.11.2026)
 
 ### Geändert

@@ -9,7 +9,7 @@ Die Seiten Spiele/Server/Verlauf (bridge_games), Grafik/AFK (bridge_graphics) un
 import copy, os, random, sys, threading, time, webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
-from . import api, browser, flags, importer, logic, rbxsettings, roblox, schema
+from . import api, browser, flags, gfxjournal, importer, logic, rbxsettings, roblox, schema
 from .afk import AfkController
 from .bridge_games import GamesApi
 from .bridge_graphics import GraphicsApi
@@ -99,6 +99,9 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
     def startup(self):
         """Wird einmal nach dem Öffnen des Fensters aufgerufen."""
         self._apply_runtime()
+        if not self.locked:
+            self.migrate_gfx()  # einmalig: frühere Grafik-Werte aufräumen
+        gfxjournal.start_watch()  # setzt Werte zurück, die noch offen sind (zum Beispiel nach einem Absturz)
         s = self.store.settings
         if s.get("multi_roblox") and sys.platform == "win32":
             roblox.enable_multi_roblox()        # Hinweis erscheint in der Oberfläche beim nächsten Start
@@ -195,6 +198,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
             # Die Sperre ist aus, die Datei liegt aber noch verschlüsselt: einmal neu schreiben, dann fragt nichts mehr
             self.store.save()
         self.locked = False
+        self.migrate_gfx()  # einmalig: frühere Grafik-Werte aufräumen
         return {"ok": True}
 
     # ---------- Hinzufügen ----------
@@ -546,6 +550,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         todo_ids = {a["user_id"] for a in todo}
         with self._pending_lock:
             self._pending |= todo_ids
+        gfxjournal.launch_started()  # bis der Start vorbei ist, bleiben die Manager-Werte stehen
         launched = []
         try:
             for i, a in enumerate(todo):
@@ -570,6 +575,7 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
                         time.sleep(0.2)
             not_joined = set(self._await_join(launched, jb))
         finally:
+            gfxjournal.launch_finished()  # danach wird noch kurz gewartet, bis Roblox alles eingelesen hat
             with self._pending_lock:
                 self._pending -= todo_ids
         joined = []

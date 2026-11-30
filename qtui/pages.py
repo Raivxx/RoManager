@@ -690,7 +690,7 @@ class GraphicsPage(BasePage):
             if res.get("warning"):
                 return self.win.toast(res["warning"], "warn", 6000)
             self.win.toast(f"{res.get('count', 0)} Flags in {res.get('versions', 0)} Roblox-Version(en) geschrieben – "
-                           "gilt ab dem nächsten Start", "ok", 5000)
+                           "gilt für den nächsten Roblox-Start, danach stellt der Manager deine Werte wieder her", "ok", 6000)
         else:
             res = self.bridge.gfx_save(payload)
             if not res.get("ok"):
@@ -735,12 +735,12 @@ class GraphicsPage(BasePage):
         self.show_page()
 
     def reset_flags(self):
-        if not confirm(self, "Flags entfernen", "Alle vom Manager gesetzten Flags aus Roblox entfernen "
-                       "und alle Schalter ausschalten?", "Entfernen"):
+        if not confirm(self, "Flags entfernen", "Alle Schalter ausschalten und die vom Manager geänderten "
+                       "Roblox-Werte auf deine eigenen zurücksetzen?", "Zurücksetzen"):
             return
         self.bridge.gfx_reset()
         self.custom.clear()
-        self.win.toast("Alle Flags entfernt")
+        self.win.toast("Alle Schalter sind aus – die Roblox-Werte werden zurückgesetzt")
         self.show_page()
 
     def check_json(self):
@@ -882,14 +882,15 @@ class ToolsPage(BasePage):
             col.addWidget(t)
             col.addWidget(d)
             pending = getattr(self.win, "pending_update", None)
-            if flag == "updates" and pending and st.get("updates"):
+            update_ready = flag == "updates" and bool(pending) and bool(st.get("updates"))
+            if update_ready:
                 badge = QLabel(f"Version {pending.get('version', '')} verfügbar")
                 badge.setProperty("role", "badge")
                 col.addWidget(badge, 0, Qt.AlignLeft)
             col.addStretch(1)
             default_label = "Nach Updates suchen" if flag == "updates" else "Öffnen"
             b = button(spec[5] if len(spec) > 5 else default_label, kind)
-            if kind == "primary":
+            if kind == "primary" and not update_ready:  # bei einer neuen Version ist „Installieren“ der Hauptknopf
                 b.setObjectName("primary")
             elif kind == "danger":
                 b.setObjectName("danger")
@@ -900,7 +901,13 @@ class ToolsPage(BasePage):
             if flag == "updates":
                 repo = button("GitHub-Repository")
                 repo.clicked.connect(lambda: webbrowser.open(updater.repo_url()))
-                col.addLayout(hbox(b, repo, stretch_last=True))
+                row = [b, repo]
+                if update_ready:
+                    inst = button("Installieren", "primary")
+                    inst.setObjectName("primary")
+                    inst.clicked.connect(self.win.install_pending_update)
+                    row.insert(0, inst)
+                col.addLayout(hbox(*row, stretch_last=True))
             else:
                 col.addWidget(b, 0, Qt.AlignLeft)
             self.tiles.addWidget(card, i // 3, i % 3)

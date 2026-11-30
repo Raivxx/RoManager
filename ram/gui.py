@@ -2,7 +2,7 @@
 import os, random, sys, threading, time, tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
-from . import __version__, browser, rbxsettings, roblox, theme, updater
+from . import __version__, browser, gfxjournal, rbxsettings, roblox, theme, updater
 from .accounts import AccountsPage
 from .afk import AfkController
 from .afkpage import AfkPage
@@ -468,7 +468,15 @@ class App(tk.Tk):
             if data:
                 msg += " – Beitritt per Data"
             self.toast_msg(msg, "ok")
-        self.bg(work, done)
+
+        def work_and_mark():
+            gfxjournal.launch_started()  # bis der Start vorbei ist, bleiben die Manager-Werte stehen
+            try:
+                return work()
+            finally:
+                gfxjournal.launch_finished()
+
+        self.bg(work_and_mark, done)
 
     # ---------------- AFK-Modus und Start aller Accounts ----------------
     def afk_cfg(self):
@@ -553,6 +561,11 @@ class App(tk.Tk):
             if rel is None:
                 if manual:
                     self.toast_msg(f"Du hast die aktuelle Version ({__version__})", "ok")
+                return
+            if not manual and not self.store.settings.get("auto_update"):
+                # Beim Start nur eine Meldung. Das Fenster mit den Änderungen öffnet „Programm-Updates“ in den Werkzeugen
+                self.toast_msg(f"Neue Version {rel['version']} ist verfügbar – installiert ist {__version__}. "
+                               "Installieren unter Werkzeuge › Programm-Updates.", "info", 9000)
                 return
             self._offer_update(rel)
 

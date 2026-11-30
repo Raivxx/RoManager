@@ -88,6 +88,12 @@ class QtShellTest(unittest.TestCase):
         from ram.bridge import Bridge
         from ram.storage import Store, StorageError
 
+    def setUp(self):
+        from ram import gfxjournal  # das echte Journal im AppData-Ordner nie anfassen
+        patch = mock.patch.object(gfxjournal, "JOURNAL", os.path.join(tempfile.mkdtemp(), "gfx_journal.json"))
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def _bridge(self, accounts=None):
         d = tempfile.mkdtemp()
         st = Store(data_file=os.path.join(d, "a.dat"), settings_file=os.path.join(d, "s.json"),
@@ -213,17 +219,60 @@ class QtShellTest(unittest.TestCase):
         with mock.patch.object(bridge, "update_check_start", return_value={"job": 7}), \
                 mock.patch.object(bridge, "job_status",
                                   return_value={"status": "done", "result": {"ok": True, "current": True, "version": "2.12.2"}}), \
-                mock.patch.object(win, "offer_update") as offer, mock.patch.object(win, "toast"):
+                mock.patch.object(qtui_window, "UpdateDialog") as dlg, mock.patch.object(win, "toast") as toast:
             win.check_updates(manual=True)
             win._poll_update()
-        offer.assert_not_called()
+        dlg.assert_not_called()
+        self.assertIsNone(win.pending_update)
+        self.assertIn("aktuelle Version", toast.call_args[0][0])
+        newer = {"ok": True, "current": False, "version": "2.13.0", "notes": "", "page": "", "repo": ""}
         with mock.patch.object(bridge, "update_check_start", return_value={"job": 8}), \
-                mock.patch.object(bridge, "job_status",
-                                  return_value={"status": "done", "result": {"ok": True, "current": False, "version": "2.13.0"}}), \
-                mock.patch.object(win, "offer_update") as offer, mock.patch.object(win, "toast"):
+                mock.patch.object(bridge, "job_status", return_value={"status": "done", "result": newer}), \
+                mock.patch.object(qtui_window, "UpdateDialog") as dlg, mock.patch.object(win, "toast") as toast:
             win.check_updates(manual=False)
             win._poll_update()
-        offer.assert_called_once()
+        dlg.assert_not_called()  # beim Start kein Fenster, nur eine Meldung
+        self.assertEqual(win.pending_update["version"], "2.13.0")
+        self.assertEqual(toast.call_args[0][1], "info")
+
+    def test_failed_check_never_opens_the_update_window(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        for status in ({"status": "done", "result": {"ok": False, "error": "GitHub bremst gerade"}},
+                       {"status": "error", "error": "Keine Verbindung"}):
+            with mock.patch.object(bridge, "update_check_start", return_value={"job": 9}), \
+                    mock.patch.object(bridge, "job_status", return_value=status), \
+                    mock.patch.object(qtui_window, "UpdateDialog") as dlg, mock.patch.object(win, "found_update") as found:
+                win.check_updates(manual=False)
+                win._poll_update()
+            dlg.assert_not_called()
+            found.assert_not_called()
+        self.assertIsNone(win.pending_update)
+
+    def test_auto_update_setting_installs_without_a_window(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        bridge.store.settings["auto_update"] = True
+        with mock.patch.object(win, "install_update") as install, mock.patch.object(qtui_window, "UpdateDialog") as dlg:
+            win.found_update({"version": "2.13.0"})
+        install.assert_called_once()
+        dlg.assert_not_called()
+
+    def test_install_button_opens_the_window_only_when_clicked(self):
+        bridge = self._bridge()
+        win = self._window(bridge)
+        with mock.patch.object(qtui_window, "UpdateDialog") as dlg, mock.patch.object(win, "install_update") as install, \
+                mock.patch.object(win, "toast") as toast:
+            win.install_pending_update()  # ohne gefundene Version
+            self.assertEqual(toast.call_args[0][1], "warn")
+            dlg.assert_not_called()
+            win.pending_update = {"version": "2.13.0"}
+            dlg.return_value.exec.return_value = 0  # „Später“
+            win.install_pending_update()
+            install.assert_not_called()
+            dlg.return_value.exec.return_value = 1  # „Jetzt installieren“
+            win.install_pending_update()
+        install.assert_called_once()
 
     def test_motion_levels_scale_durations(self):
         try:

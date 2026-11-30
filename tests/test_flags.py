@@ -1,10 +1,19 @@
 import json, os, sys, tempfile, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from ram import flags  # noqa: E402
+from ram import flags, gfxjournal  # noqa: E402
 
 
 class Flags(unittest.TestCase):
+    def setUp(self):  # das echte Journal im AppData-Ordner nie anfassen, kein Hintergrund-Thread
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for patch in (mock.patch.object(gfxjournal, "JOURNAL", os.path.join(tmp.name, "gfx_journal.json")),
+                      mock.patch.object(gfxjournal, "start_watch")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
     def test_compute(self):
         f = flags.compute({"fps": 300, "msaa": 4, "lighting": "f3", "grass": True, "unbekannt": 1}, {"Eigen": 5})
         self.assertEqual(f["DFIntTaskSchedulerTargetFps"], 300)

@@ -507,12 +507,28 @@ class MainWindow(QMainWindow):
             if manual:
                 self.toast(f"Du hast die aktuelle Version ({res.get('version', __version__)})", "ok")
             return
-        self.offer_update(res)
+        self.found_update(res)
 
-    def offer_update(self, rel):
-        self.pending_update = rel  # bleibt in den Werkzeugen sichtbar, auch wenn man „Später“ wählt
-        if not self.bridge.store.settings.get("auto_update") and not UpdateDialog(self, rel).exec():
+    def found_update(self, rel):
+        """Eine neue Version ist da. Das gibt nur eine Meldung und einen Eintrag in den Werkzeugen, kein Fenster.
+        Das Fenster mit den Änderungen öffnet erst der Knopf „Installieren“."""
+        self.pending_update = rel  # bleibt in den Werkzeugen sichtbar, bis installiert ist
+        if self.bridge.store.settings.get("auto_update"):
+            return self.install_update()
+        self.toast(f"Neue Version {rel.get('version')} ist verfügbar – installiert ist {__version__}. "
+                   "Installieren unter Werkzeuge › Programm-Updates.", "info", 9000)
+        if self.stack.currentWidget() is self.pages.get("tools"):
+            self.refresh()  # zeigt den Eintrag in den Werkzeugen sofort
+
+    def install_pending_update(self):
+        """Der Knopf „Installieren“ in den Werkzeugen: erst hier kommt das Fenster mit den Änderungen."""
+        if not self.pending_update:
+            return self.toast("Erst nach Updates suchen", "warn")
+        if not UpdateDialog(self, self.pending_update).exec():
             return
+        self.install_update()
+
+    def install_update(self):
         res = self.bridge.update_install()
         if not res.get("job"):
             self.toast(res.get("error", "Update nicht möglich"), "error", 8000)
@@ -611,6 +627,7 @@ class MainWindow(QMainWindow):
             self.bridge.afk.stop()
         except Exception:  # noqa
             pass
+        self.bridge.gfx_on_exit()  # Roblox-Werte zurücksetzen, soweit es schon geht; der Rest übernimmt ein Helfer
         super().closeEvent(event)
 
 

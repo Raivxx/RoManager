@@ -34,6 +34,10 @@ def _fatal(exc):
 
 
 if __name__ == "__main__":
+    if "--gfx-restore" in sys.argv:  # Helfer nach dem Beenden: setzt nur die Roblox-Werte zurück, zeigt kein Fenster
+        from ram import gfxjournal
+        gfxjournal.wait_and_restore()
+        sys.exit(0)
     try:
         code = run()
     except Exception as e:  # noqa - oberster Auffangnetz, damit die EXE nicht wortlos zugeht

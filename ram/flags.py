@@ -4,6 +4,8 @@ Wichtig: Roblox ignoriert Flags, die nicht auf seiner Erlaubnisliste stehen, und
 Ein Eintrag hier ist ein Versuch - ob er wirkt, haengt von der aktuellen Roblox-Version ab."""
 import glob, json, os
 
+from . import gfxjournal
+
 # type: bool | int | choice. build(value) -> {Flagname: Wert}.
 # choice: choices = [(Anzeigename, Wert)], int: range = (min, max)
 CATALOG = [
@@ -93,11 +95,14 @@ def settings_files(roblox_dir: str) -> list:
 
 def apply(flags: dict, managed_prev, roblox_dir: str) -> tuple:
     """Schreibt die Flags in alle Player-Versionen. Frueher gesetzte (managed_prev), jetzt nicht mehr gewollte Flags werden
-    entfernt; fremde Flags bleiben unangetastet. Gibt (Anzahl Versionen, neue managed-Liste) zurueck."""
+    entfernt; fremde Flags bleiben unangetastet. Vorher merkt sich gfxjournal die Originalwerte, damit sie wieder
+    zurueckgesetzt werden koennen. Gibt (Anzahl Versionen, neue managed-Liste) zurueck."""
     n = 0
+    keys = sorted(set(flags) | set(managed_prev or []))
     for exe in settings_files(roblox_dir):
         folder = os.path.join(os.path.dirname(exe), "ClientSettings")
         path = os.path.join(folder, "ClientAppSettings.json")
+        gfxjournal.remember_json(path, keys)
         data = {}
         if os.path.exists(path):
             try:
@@ -117,3 +122,28 @@ def apply(flags: dict, managed_prev, roblox_dir: str) -> tuple:
             os.remove(path)
         n += 1
     return n, sorted(flags)
+
+
+def drop_keys(roblox_dir: str, keys) -> int:
+    """Entfernt Eintraege, ohne sie zu merken. Nur fuer die einmalige Umstellung: Werte, die fruehere Versionen
+    geschrieben und nie zurueckgesetzt haben. Ihr Ausgangswert ist nicht bekannt. Gibt die Anzahl geaenderter Dateien zurueck."""
+    changed = 0
+    for exe in settings_files(roblox_dir):
+        path = os.path.join(os.path.dirname(exe), "ClientSettings", "ClientAppSettings.json")
+        data = gfxjournal.read_json(path)
+        if not data:
+            continue  # fehlt oder ist kaputt: nichts anfassen
+        hit = [k for k in keys if k in data]
+        if not hit:
+            continue
+        for k in hit:
+            data.pop(k)
+        try:
+            if data:
+                gfxjournal.write_json(path, data)
+            else:
+                os.remove(path)
+        except OSError:
+            continue
+        changed += 1
+    return changed
