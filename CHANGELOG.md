@@ -3,6 +3,25 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.17.0 (01.12.2026)
+
+### Neu
+- Neues Design: Die Bereiche stehen jetzt in einer Seitenleiste links, mit Symbolen. Werkzeuge und Einstellungen sind darunter abgesetzt, „Sperren“ sitzt unten.
+- Die Kontenliste zeigt pro Konto Avatar, Name und eine Statuszeile (Online, Im Spiel, Abgelaufen) mit Robux. Gruppen klappen mit einem Klick auf die Überschrift auf und zu.
+- Konten lassen sich oben nach Status filtern: Alle, Favoriten, Abgelaufen, Im Spiel, Online, Offline.
+- Die Werkzeuge sind nach Themen sortiert: Programm, Sicherung, Import & Export, Roblox und Auswertungen.
+
+### Geändert
+- Suche, Sortierung und die Startknöpfe erscheinen nur noch auf der Konten-Seite. Die anderen Seiten haben dadurch mehr Platz.
+- Ruhigere Farben, größere Abstände und weniger farbige Knöpfe. Auswahl, Hover und Schalter nehmen überall die Akzentfarbe aus den Einstellungen.
+- Meldungen erscheinen unten in der Mitte statt oben.
+- Leere Listen (Spiele, Server, Verlauf) zeigen einen Hinweis statt eines leeren Rahmens.
+- Neuer Sperrbildschirm.
+
+### Behoben
+- Der Detailbereich rechts in der Kontenliste wurde abgeschnitten.
+- Beschriftungen auf der Grafik-Seite und in den Einstellungen brachen mitten im Wort um (zum Beispiel „FPS-Limit“).
+
 ## 2.16.5 (30.11.2026)
 
 ### Behoben

@@ -3,17 +3,17 @@ Beschreibung, Starten, Folgen) und alle Aktionen rund um ein Konto."""
 import threading
 import time
 
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtCore import QObject, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QPainterPath, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QMenu, QPlainTextEdit, QScrollArea, QToolButton, QTreeWidget,
-                               QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QMenu, QPlainTextEdit, QScrollArea, QStyle, QStyledItemDelegate,
+                               QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import motion
+from . import icons, motion
 from .common import button, caption, confirm, copy_text, num, wait_job
-from .theme import LEGEND, MUTED, RED
+from .theme import DIM, GREEN, LEGEND, MUTED, PANEL, PANEL_HI, RED, TEXT
 
-LIVE = {"ingame": ("Im Spiel", "#34c77b"), "online": ("Online", "#73a9ff"),
+LIVE = {"ingame": ("Im Spiel", GREEN), "online": ("Online", "#6ea8ff"),
         "offline": ("Offline", MUTED), "expired": ("Abgelaufen", RED)}
 STATUS_FILTERS = [("Alle", "Alle"), ("Favoriten", "Favoriten"), ("Abgelaufen", "Abgelaufen"),
                   ("Im Spiel", "ingame"), ("Online", "online"), ("Offline", "offline")]
@@ -21,6 +21,13 @@ SORTS = ["Name", "Gruppe", "Robux", "Zuletzt benutzt", "Favoriten zuerst", "Stat
 DEFAULT_GROUP = "Standard"
 ALT_AFTER = 7 * 86400  # Prüfung älter als eine Woche gilt als „alt“
 LEGEND_COLORS = dict(LEGEND)
+ROLE_UID = Qt.UserRole
+ROLE_GROUP = Qt.UserRole + 1
+ROLE_SUB = Qt.UserRole + 2      # zweite Zeile: Status, Robux, Gruppe
+ROLE_FAV = Qt.UserRole + 3
+ROLE_COUNT = Qt.UserRole + 4
+ROLE_STATUS = Qt.UserRole + 5   # Farbe des Statustexts
+ROW_H, GROUP_H, AVATAR = 54, 34, 36
 
 
 def short_age(ts):
@@ -46,10 +53,18 @@ def _avatar_icon(png, letter, dot=None, size=40):
     if png:
         src = QPixmap()
         src.loadFromData(png)
-        p.drawPixmap(0, 0, src.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        clip = QPainterPath()
+        clip.addEllipse(QRectF(0, 0, size, size))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(PANEL_HI))
+        p.drawEllipse(0, 0, size, size)
+        p.save()
+        p.setClipPath(clip)
+        p.drawPixmap(0, 0, src.scaled(size, size, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
+        p.restore()
     else:
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#1d2430"))
+        p.setBrush(QColor("#1f2631"))
         p.drawEllipse(0, 0, size, size)
         p.setPen(QColor(MUTED))
         font = p.font()
@@ -60,16 +75,128 @@ def _avatar_icon(png, letter, dot=None, size=40):
     if dot:
         d = max(9, size // 4)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#10151c"))
-        p.drawEllipse(size - d - 1, size - d - 1, d + 2, d + 2)
+        p.setBrush(QColor(PANEL))
+        p.drawEllipse(size - d - 2, size - d - 2, d + 4, d + 4)
         p.setBrush(QColor(dot))
         p.drawEllipse(size - d, size - d, d, d)
     p.end()
     return QIcon(pm)
 
 
+class AccountDelegate(QStyledItemDelegate):
+    """Zeichnet die Kontenliste: Gruppen als kleine Überschrift, Konten mit Avatar, Name und Statuszeile."""
+
+    def sizeHint(self, option, index):
+        is_group = index.data(ROLE_UID) is None
+        return QSize(option.rect.width(), GROUP_H if is_group else ROW_H)
+
+    def paint(self, p, option, index):
+        if index.column() != 0:
+            return
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        view = option.widget
+        r = QRect(option.rect)
+        r.setLeft(4)
+        if view is not None:
+            r.setRight(view.viewport().width() - 4)
+        accent = QApplication.palette().highlight().color()
+        if index.data(ROLE_UID) is None:
+            self._paint_group(p, r, index, view)
+        else:
+            self._paint_account(p, r, option, index, accent)
+        p.restore()
+
+    def _paint_group(self, p, r, index, view):
+        expanded = view.isExpanded(index) if view is not None else True
+        arrow = icons.pixmap("chevron-down" if expanded else "chevron-right", DIM, 14)
+        p.drawPixmap(r.left() + 8, r.center().y() - 6, arrow)
+        f = QFont(p.font())
+        f.setPixelSize(11)
+        f.setBold(True)
+        f.setLetterSpacing(QFont.AbsoluteSpacing, 0.8)
+        p.setFont(f)
+        p.setPen(QColor(MUTED))
+        name = str(index.data(ROLE_GROUP) or "").upper()
+        tr = QRect(r.left() + 28, r.top(), r.width() - 40, r.height())
+        p.drawText(tr, Qt.AlignVCenter | Qt.AlignLeft, name)
+        w = p.fontMetrics().horizontalAdvance(name)
+        f.setBold(False)
+        f.setLetterSpacing(QFont.AbsoluteSpacing, 0)
+        p.setFont(f)
+        p.setPen(QColor(DIM))
+        p.drawText(QRect(tr.left() + w + 8, tr.top(), 60, tr.height()), Qt.AlignVCenter | Qt.AlignLeft,
+                   str(index.data(ROLE_COUNT) or 0))
+
+    def _paint_account(self, p, r, option, index, accent):
+        box = QRectF(r).adjusted(0, 2, 0, -2)
+        selected = bool(option.state & QStyle.State_Selected)
+        hover = bool(option.state & QStyle.State_MouseOver)
+        if selected or hover:
+            fill = QColor(accent)
+            fill.setAlphaF(0.16 if selected else 0.05)
+            if not selected:
+                fill = QColor(255, 255, 255, 10)
+            p.setPen(Qt.NoPen)
+            p.setBrush(fill)
+            p.drawRoundedRect(box, 9, 9)
+        if selected:
+            bar = QColor(accent)
+            p.setBrush(bar)
+            p.drawRoundedRect(QRectF(box.left(), box.top() + 12, 3, box.height() - 24), 1.5, 1.5)
+        ic = index.data(Qt.DecorationRole)
+        x = int(box.left()) + 14
+        if isinstance(ic, QIcon):
+            p.drawPixmap(x, int(box.center().y() - AVATAR / 2), ic.pixmap(AVATAR, AVATAR))
+        tx = x + AVATAR + 12
+        age = str(index.siblingAtColumn(1).data(Qt.DisplayRole) or "")
+        f = QFont(p.font())
+        f.setPixelSize(11)
+        p.setFont(f)
+        age_w = p.fontMetrics().horizontalAdvance(age) + 4
+        p.setPen(QColor(DIM))
+        p.drawText(QRectF(box.right() - age_w - 14, box.top(), age_w, box.height()), Qt.AlignVCenter | Qt.AlignRight, age)
+        avail = int(box.right() - age_w - 26 - tx)
+        # Name
+        f.setPixelSize(13)
+        f.setWeight(QFont.DemiBold)
+        p.setFont(f)
+        name = str(index.data(Qt.DisplayRole) or "")
+        fm = p.fontMetrics()
+        name_el = fm.elidedText(name, Qt.ElideRight, avail - (18 if index.data(ROLE_FAV) else 0))
+        p.setPen(QColor(TEXT))
+        top = int(box.top() + box.height() / 2 - fm.height() + 1)
+        p.drawText(tx, top, avail, fm.height(), Qt.AlignLeft | Qt.AlignVCenter, name_el)
+        if index.data(ROLE_FAV):
+            p.setPen(QColor("#e8cf7d"))
+            p.drawText(tx + fm.horizontalAdvance(name_el) + 6, top, 14, fm.height(), Qt.AlignLeft | Qt.AlignVCenter, "★")
+        # Statuszeile
+        f.setPixelSize(11)
+        f.setWeight(QFont.Normal)
+        p.setFont(f)
+        fm = p.fontMetrics()
+        sub = str(index.data(ROLE_SUB) or "")
+        status_color = index.data(ROLE_STATUS)
+        y2 = int(box.top() + box.height() / 2 + 2)
+        head, _sep, rest = sub.partition(" · ")
+        p.setPen(QColor(status_color or MUTED))
+        head_el = fm.elidedText(head, Qt.ElideRight, avail)
+        p.drawText(tx, y2, avail, fm.height(), Qt.AlignLeft | Qt.AlignVCenter, head_el)
+        if rest:
+            hw = fm.horizontalAdvance(head_el + " · ")
+            p.setPen(QColor(MUTED))
+            p.drawText(tx + fm.horizontalAdvance(head_el), y2, avail - hw + fm.horizontalAdvance(" · "), fm.height(),
+                       Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(" · " + rest, Qt.ElideRight, max(0, avail - fm.horizontalAdvance(head_el))))
+
+
 class _Bus(QObject):
     done = Signal(object)
+
+
+def _sep():
+    line = QFrame()
+    line.setProperty("role", "sep")
+    return line
 
 
 class AccountsPage(QWidget):
@@ -100,18 +227,23 @@ class AccountsPage(QWidget):
     # ---------- Aufbau ----------
     def _build(self):
         outer = QHBoxLayout(self)
-        outer.setContentsMargins(18, 4, 18, 12)
-        outer.setSpacing(14)
+        outer.setContentsMargins(24, 0, 24, 18)
+        outer.setSpacing(16)
         self.outer = outer  # für den Seitenwechsel (ram/motion: enter_page)
 
         left = QVBoxLayout()
         left.setSpacing(6)
         self.table = QTreeWidget()
+        self.table.setObjectName("accountList")
         self.table.setHeaderHidden(True)
         self.table.setColumnCount(2)
-        self.table.setIconSize(QSize(40, 40))
-        self.table.setIndentation(18)
-        self.table.setRootIsDecorated(True)
+        self.table.setIconSize(QSize(AVATAR, AVATAR))
+        self.table.setIndentation(0)
+        self.table.setRootIsDecorated(False)
+        self.table.setMouseTracking(True)
+        self.table.setUniformRowHeights(False)
+        self.table.setItemDelegate(AccountDelegate(self.table))
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -120,7 +252,8 @@ class AccountsPage(QWidget):
         hh = self.table.header()
         hh.setStretchLastSection(False)
         hh.setSectionResizeMode(0, QHeaderView.Stretch)
-        hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(1, QHeaderView.Fixed)
+        hh.resizeSection(1, 0)  # die Zeitangabe zeichnet der Delegate in Spalte 0
         left.addWidget(self.table, 1)
         self.empty = QLabel("")
         self.empty.setAlignment(Qt.AlignCenter)
@@ -142,27 +275,29 @@ class AccountsPage(QWidget):
 
         self.detail = QFrame()
         self.detail.setObjectName("detail")
-        self.detail.setFixedWidth(300)
+        self.detail.setFixedWidth(330)
         dv = QVBoxLayout(self.detail)
         dv.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         inner = QWidget()
         col = QVBoxLayout(inner)
-        col.setContentsMargins(20, 18, 20, 18)
+        col.setContentsMargins(20, 20, 20, 20)
         col.setSpacing(8)
 
         head = QHBoxLayout()
         head.setSpacing(12)
         self.id_avatar = QLabel()
-        self.id_avatar.setFixedSize(56, 56)
+        self.id_avatar.setFixedSize(52, 52)
         titles = QVBoxLayout()
         titles.setSpacing(2)
         self.id_name = QLabel("")
         self.id_name.setProperty("role", "h2")
         self.id_name.setWordWrap(True)
         self.id_status = QLabel("")
+        self.id_status.setWordWrap(True)
         self.id_meta = QLabel("")
         self.id_meta.setProperty("role", "small")
         titles.addWidget(self.id_name)
@@ -179,7 +314,9 @@ class AccountsPage(QWidget):
         money.addWidget(self.id_valid)
         money.addStretch(1)
         col.addLayout(money)
-        col.addSpacing(8)
+        col.addSpacing(6)
+        col.addWidget(_sep())
+        col.addSpacing(6)
 
         col.addWidget(caption("ALIAS"))
         arow = QHBoxLayout()
@@ -200,14 +337,17 @@ class AccountsPage(QWidget):
         self.desc_btn = button("Beschreibung setzen")
         drow.addWidget(self.desc_btn)
         col.addLayout(drow)
-        col.addSpacing(8)
+        col.addSpacing(6)
+        col.addWidget(_sep())
+        col.addSpacing(6)
 
         srow = QHBoxLayout()
         srow.addWidget(caption("STARTEN"), 1)
         self.profile_btn = QToolButton()
         self.profile_btn.setObjectName("tool")
-        self.profile_btn.setText("⚙")
-        self.profile_btn.setToolTip("Profile")
+        self.profile_btn.setIcon(icons.icon("settings", MUTED, active=TEXT, size=16))
+        self.profile_btn.setIconSize(QSize(16, 16))
+        self.profile_btn.setToolTip("Start-Profile speichern und laden")
         self.profile_btn.setPopupMode(QToolButton.InstantPopup)
         self.profile_menu = QMenu(self)
         self.profile_btn.setMenu(self.profile_menu)
@@ -226,9 +366,12 @@ class AccountsPage(QWidget):
             r.addWidget(name)
             r.addWidget(field, 1)
             col.addLayout(r)
-        self.btn_start = button("Server beitreten")
+        self.btn_start = button("Server beitreten", "primary")
+        col.addSpacing(2)
         col.addWidget(self.btn_start)
-        col.addSpacing(8)
+        col.addSpacing(6)
+        col.addWidget(_sep())
+        col.addSpacing(6)
 
         col.addWidget(caption("FOLGEN"))
         frow = QHBoxLayout()
@@ -247,6 +390,7 @@ class AccountsPage(QWidget):
     def _wire(self):
         self.table.itemSelectionChanged.connect(self.update_detail)
         self.table.itemDoubleClicked.connect(self.double_clicked)
+        self.table.itemClicked.connect(self._group_clicked)
         self.table.itemCollapsed.connect(lambda it: self._remember_group(it, True))
         self.table.itemExpanded.connect(lambda it: self._remember_group(it, False))
         self.table.customContextMenuRequested.connect(self.context_menu)
@@ -325,10 +469,13 @@ class AccountsPage(QWidget):
     def _sync_topbar(self):
         btn = getattr(self.win, "sort_btn", None)
         if btn is not None:
-            btn.setText(self.sort.currentText())
+            btn.setText(" " + self.sort.currentText())
         rev = getattr(self.win, "rev_btn", None)
         if rev is not None:
-            rev.setText("↓" if self.reverse else "↑")
+            name = "sort-desc" if self.reverse else "sort-asc"
+            rev.setProperty("icon_name", name)
+            rev.setIcon(icons.icon(name, MUTED, active=TEXT))
+            rev.setToolTip("Absteigend – klicken für aufsteigend" if self.reverse else "Aufsteigend – klicken für absteigend")
 
     # ---------- Laden ----------
     def show_page(self):
@@ -381,6 +528,22 @@ class AccountsPage(QWidget):
             return LEGEND_COLORS["alt"]
         return None
 
+    def _status_text(self, a):
+        """Erste Angabe der Statuszeile in der Liste und ihre Farbe."""
+        if a.get("live") == "expired" or a.get("status") == "expired":
+            return "Abgelaufen", RED
+        p = self.bridge.presence.get(a.get("user_id")) or {}
+        if p.get("type") == 3:
+            return "In Studio", LEGEND_COLORS["studio"]
+        if a.get("live") == "ingame":
+            game = a.get("activity") or ""
+            return ("Im Spiel" + (f": {game}" if game and len(game) < 40 else "")), LEGEND_COLORS["im Spiel"]
+        if a.get("live") == "online":
+            return "Online", LEGEND_COLORS["online"]
+        if a.get("user_id") in self.started:
+            return "Gestartet", LEGEND_COLORS["gestartet"]
+        return "Offline", None
+
     def _icon_for(self, a):
         uid = a.get("user_id")
         png = self._avatar_bytes.get(uid)
@@ -388,7 +551,7 @@ class AccountsPage(QWidget):
         key = (uid, bool(png), dot)
         if key not in self._icons:
             letter = (a.get("username") or "?")[:1].upper()
-            self._icons[key] = _avatar_icon(png, letter, dot)
+            self._icons[key] = _avatar_icon(png, letter, dot, 72)
         return self._icons[key]
 
     def fill_tree(self):
@@ -403,16 +566,25 @@ class AccountsPage(QWidget):
         for gname, items in groups.items():
             gi = QTreeWidgetItem(self.table)
             gi.setFlags(Qt.ItemIsEnabled)
-            gi.setData(0, Qt.UserRole + 1, gname)
-            collapsed = gname in self._collapsed
-            gi.setText(0, f"{'▸' if collapsed else '▾'}  {gname}   {len(items)}")
-            gi.setExpanded(not collapsed)
+            gi.setData(0, ROLE_GROUP, gname)
+            gi.setData(0, ROLE_COUNT, len(items))
+            gi.setText(0, gname)
+            gi.setSizeHint(0, QSize(0, GROUP_H))
+            gi.setExpanded(gname not in self._collapsed)
             for a in items:
                 child = QTreeWidgetItem(gi)
                 uid = a.get("user_id")
                 child.setData(0, Qt.UserRole, uid)
                 name = a.get("alias") or a.get("username") or ""
-                child.setText(0, ("★ " if a.get("favorite") else "") + name)
+                child.setText(0, name)
+                child.setData(0, ROLE_FAV, bool(a.get("favorite")))
+                label, color = self._status_text(a)
+                extra = [f"R$ {num(a.get('robux'))}"]
+                if a.get("alias") and a.get("username"):
+                    extra.insert(0, a["username"])
+                child.setData(0, ROLE_SUB, " · ".join([label] + extra))
+                child.setData(0, ROLE_STATUS, color)
+                child.setSizeHint(0, QSize(0, ROW_H))
                 child.setIcon(0, self._icon_for(a))
                 child.setText(1, short_age(a.get("checked")))
                 child.setForeground(1, QColor(MUTED))
@@ -421,6 +593,7 @@ class AccountsPage(QWidget):
                     child.setSelected(True)
         self.table.setUpdatesEnabled(True)
         self.table.blockSignals(False)
+        self.empty.setVisible(not rows)
         if not self.rows:
             self.empty.setText("Noch keine Konten – füge eines über „Hinzufügen“ hinzu.")
         elif not rows:
@@ -428,6 +601,10 @@ class AccountsPage(QWidget):
         else:
             self.empty.setText("")
         self._request_avatars(rows)
+
+    def _group_clicked(self, item, _column):
+        if item.data(0, ROLE_UID) is None and item.data(0, ROLE_GROUP) is not None:
+            item.setExpanded(not item.isExpanded())
 
     def _remember_group(self, item, collapsed):
         gname = item.data(0, Qt.UserRole + 1)
@@ -437,7 +614,7 @@ class AccountsPage(QWidget):
             self._collapsed.add(gname)
         else:
             self._collapsed.discard(gname)
-        item.setText(0, f"{'▸' if collapsed else '▾'}  {gname}   {item.childCount()}")
+        self.table.viewport().update()
 
     # ---------- Avatare (laden im Hintergrund) ----------
     def _request_avatars(self, rows):
@@ -491,7 +668,7 @@ class AccountsPage(QWidget):
         return [a for a in self.rows if a.get("user_id") in wanted]
 
     def _set_id_avatar(self, a):
-        self.id_avatar.setPixmap(self._icon_for(a).pixmap(56, 56))
+        self.id_avatar.setPixmap(self._icon_for(a).pixmap(52, 52))
 
     def update_detail(self):
         sel = self.selected_accounts()
@@ -506,6 +683,7 @@ class AccountsPage(QWidget):
         self.follow.setEnabled(has)
         for w in (self.alias, self.alias_btn, self.desc, self.desc_btn):
             w.setEnabled(single)
+        self.id_avatar.setVisible(single)
         if not has:
             self.id_avatar.clear()
             self.id_name.setText("Kein Konto gewählt")
@@ -539,9 +717,11 @@ class AccountsPage(QWidget):
             self.id_money.setText(f"R$ {num(a.get('robux'))}")
             expired = a.get("status") == "expired"
             self.id_valid.setText("Abgelaufen" if expired else "Gültig")
-            self.id_valid.setStyleSheet(f"color: {RED if expired else '#34c77b'}; font-weight: 600;")
+            self.id_valid.setStyleSheet(f"color: {RED if expired else GREEN}; font-weight: 600;")
             self.alias.setText(a.get("alias") or "")
             self.desc.setPlainText(a.get("notes") or "")
+        for lbl in (self.id_meta, self.id_money, self.id_valid):
+            lbl.setVisible(bool(lbl.text()))
         self.win.update_status()
 
     def save_alias(self):

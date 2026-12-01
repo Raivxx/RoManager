@@ -19,7 +19,9 @@ from .theme import MUTED, RED, TEAL
 # ---------- gemeinsame Bausteine ----------
 def page_header(title, subtitle, actions=()):
     row = QHBoxLayout()
+    row.setSpacing(8)
     col = QVBoxLayout()
+    col.setSpacing(2)
     t = QLabel(title)
     t.setProperty("role", "title")
     s = QLabel(subtitle)
@@ -31,6 +33,20 @@ def page_header(title, subtitle, actions=()):
     for a in actions:
         row.addWidget(a)
     return row
+
+
+def _style_empty(label):
+    """Hinweis für eine leere Liste: füllt den Platz der Liste, solange sie leer ist."""
+    label.setAlignment(Qt.AlignCenter)
+    label.setWordWrap(True)
+    label.setProperty("role", "empty")
+    label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
+
+
+def show_empty(lst, label, empty):
+    """Leere Liste ausblenden und an ihrer Stelle den Hinweis zeigen."""
+    lst.setVisible(not empty)
+    label.setVisible(empty)
 
 
 def panel(parent=None):
@@ -85,6 +101,7 @@ class GamesPage(BasePage):
         super().__init__(win)
         self.add_input = QLineEdit()
         self.add_input.setPlaceholderText("Place-ID oder Spiel-Link")
+        self.add_input.setMinimumWidth(240)
         self.add_input.setMaximumWidth(340)
         self.add_btn = button("Spiel hinzufügen", "primary")
         self.outer.addLayout(page_header("Spiele", "Deine Spiele-Bibliothek – ein Klick zum Starten",
@@ -102,13 +119,15 @@ class GamesPage(BasePage):
         bar.addSpacing(8)
         bar.addWidget(self.hint)
         bar.addStretch(1)
-        self.outer.addLayout(bar)
+        bar.setContentsMargins(0, 0, 0, 0)
+        self.actions = QWidget()
+        self.actions.setLayout(bar)
+        self.outer.addWidget(self.actions)
         self.list = card_list(self.join_game)
         self.outer.addWidget(self.list, 1)
         self.empty = QLabel("")
-        self.empty.setAlignment(Qt.AlignCenter)
-        self.empty.setProperty("role", "muted")
-        self.outer.addWidget(self.empty)
+        _style_empty(self.empty)
+        self.outer.addWidget(self.empty, 1)
         self.add_btn.clicked.connect(self.add_game)
         self.add_input.returnPressed.connect(self.add_game)
         self.join.clicked.connect(self.join_game)
@@ -127,7 +146,9 @@ class GamesPage(BasePage):
             item = QListWidgetItem(f"{g['name']}\nPlace {g['place']}\n{num(g['playing'])} aktiv · {num(g['visits'])} Besuche")
             item.setData(Qt.UserRole, g["place"])
             self.list.addItem(item)
-        self.empty.setText("" if self.games else "Noch keine Spiele – gib oben eine Place-ID oder einen Spiel-Link ein.")
+        self.empty.setText("Noch keine Spiele.\nGib oben eine Place-ID oder einen Spiel-Link ein.")
+        show_empty(self.list, self.empty, not self.games)
+        self.actions.setVisible(bool(self.games))
         self.update_hint()
 
     def selected_place(self):
@@ -199,7 +220,7 @@ class ServersPage(BasePage):
         self.place.setFixedWidth(200)
         self.order = QComboBox()
         self.order.addItems(["Meiste Spieler", "Wenigste Spieler"])
-        self.load_btn = button("Laden", "primary")
+        self.load_btn = button("Laden")
         self.more = button("Mehr laden")
         self.smallest = button("Kleinster Server")
         self.join_btn = button("Beitreten", "primary")
@@ -212,10 +233,9 @@ class ServersPage(BasePage):
         self.outer.addWidget(self.info)
         self.list = card_list(self.join)
         self.outer.addWidget(self.list, 1)
-        self.empty = QLabel("Noch keine Server geladen – Place-ID eingeben und „Laden“ drücken.")
-        self.empty.setAlignment(Qt.AlignCenter)
-        self.empty.setProperty("role", "muted")
-        self.outer.addWidget(self.empty)
+        self.empty = QLabel("Noch keine Server geladen.\nPlace-ID eingeben und „Laden“ drücken.")
+        _style_empty(self.empty)
+        self.outer.addWidget(self.empty, 1)
         self.load_btn.clicked.connect(lambda: self.load(False))
         self.more.clicked.connect(lambda: self.load(True))
         self.place.returnPressed.connect(lambda: self.load(False))
@@ -223,6 +243,7 @@ class ServersPage(BasePage):
         self.join_btn.clicked.connect(self.join)
         self.rows = []
         self.more_ok = False
+        show_empty(self.list, self.empty, True)
 
     def show_page(self):
         if not self.place.text():
@@ -248,7 +269,7 @@ class ServersPage(BasePage):
             if s.get("full"):
                 item.setForeground(QColor(RED))
             self.list.addItem(item)
-        self.empty.setVisible(not self.rows)
+        show_empty(self.list, self.empty, not self.rows)
 
     def pick_smallest(self):
         res = self.bridge.servers_pick_smallest()
@@ -274,10 +295,9 @@ class HistoryPage(BasePage):
                                          [self.clear_btn, self.again]))
         self.list = card_list(self.start_again)
         self.outer.addWidget(self.list, 1)
-        self.empty = QLabel("Noch keine Starts im Verlauf – gestartete Spiele erscheinen hier.")
-        self.empty.setAlignment(Qt.AlignCenter)
-        self.empty.setProperty("role", "muted")
-        self.outer.addWidget(self.empty)
+        self.empty = QLabel("Noch keine Starts im Verlauf.\nGestartete Spiele erscheinen hier.")
+        _style_empty(self.empty)
+        self.outer.addWidget(self.empty, 1)
         self.again.clicked.connect(self.start_again)
         self.clear_btn.clicked.connect(self.clear)
 
@@ -289,7 +309,7 @@ class HistoryPage(BasePage):
                                    f"{', '.join(h.get('users', [])) or '–'}   ·   Job {h.get('job') or '–'}")
             item.setData(Qt.UserRole, h.get("index"))
             self.list.addItem(item)
-        self.empty.setVisible(self.list.count() == 0)
+        show_empty(self.list, self.empty, self.list.count() == 0)
 
     def start_again(self):
         items = self.list.selectedItems()
@@ -358,8 +378,8 @@ class AfkPage(BasePage):
         qcol.setContentsMargins(20, 16, 20, 16)
         qcol.addWidget(caption("Schnellaktionen", "h2"))
         qrow = QHBoxLayout()
-        self.start_all = button("Alle Accounts starten", "primary")
-        self.start_afk = button("Alle starten + AFK", "primary")
+        self.start_all = button("Alle Accounts starten")
+        self.start_afk = button("Alle starten + AFK")
         self.press = button("Jetzt einmal drücken")
         for b in (self.start_all, self.start_afk, self.press):
             qrow.addWidget(b)
@@ -568,7 +588,9 @@ class GraphicsPage(BasePage):
         desc = QLabel(e.get("desc", ""))
         desc.setProperty("role", "small")
         desc.setWordWrap(True)
+        desc.setContentsMargins(Switch.TRACK_W + Switch.GAP, 0, 0, 0)  # bündig unter der Beschriftung
         text = QVBoxLayout()
+        text.setSpacing(2)
         text.addWidget(check)
         text.addWidget(desc)
         row.addLayout(text, 1)
@@ -792,6 +814,34 @@ JSON_TYPES = ["JSON (*.json)", "Alle Dateien (*.*)"]
 IMPORT_TYPES = ["Kontodateien (*.cookie;*.txt;*.csv;*.json;*.log;*.dat;*.acc;*.session)", "Alle Dateien (*.*)"]
 
 
+# Gruppen der Werkzeuge-Seite (Titel der Karten wie in ToolsPage.specs). Was fehlt, landet unter „Weitere“.
+TOOL_SECTIONS = [
+    ("Programm", ["Programm-Updates", "Tutorial", "Tastenkürzel", "Protokoll öffnen", "Diagnosepaket"]),
+    ("Sicherung", ["Backup erstellen", "Backup wiederherstellen", "Backup prüfen", "Backups öffnen",
+                   "Datenordner öffnen", "Speicher"]),
+    ("Import & Export", ["Cookies importieren", "Accounts als CSV", "Verlauf als CSV", "Einstellungen exportieren",
+                         "Einstellungen importieren", "Benutzernamen kopieren"]),
+    ("Roblox", ["Roblox schließen", "Fenster anordnen", "Roblox-Logs löschen", "Roblox-Ordner öffnen",
+                "Verlauf leeren"]),
+    ("Auswertungen", ["Konten-Check", "Gruppen-Übersicht", "Startstatistik"]),
+]
+
+
+def _tool_order(specs):
+    """(Abschnitt, [spec, …]) in der Reihenfolge von TOOL_SECTIONS."""
+    by_title = {spec[0]: spec for spec in specs}
+    used, out = set(), []
+    for name, titles in TOOL_SECTIONS:
+        items = [by_title[t] for t in titles if t in by_title]
+        used.update(t for t in titles if t in by_title)
+        if items:
+            out.append((name, items))
+    rest = [spec for spec in specs if spec[0] not in used]
+    if rest:
+        out.append(("Weitere", rest))
+    return out
+
+
 class ToolsPage(BasePage):
     def __init__(self, win):
         super().__init__(win)
@@ -800,7 +850,8 @@ class ToolsPage(BasePage):
         self.stats_grid.setSpacing(10)
         self.outer.addLayout(self.stats_grid)
         self.tiles = QGridLayout()
-        self.tiles.setSpacing(14)
+        self.tiles.setHorizontalSpacing(12)
+        self.tiles.setVerticalSpacing(12)
         for c in range(3):
             self.tiles.setColumnStretch(c, 1)  # drei Spalten gleicher Breite
         inner = QWidget()
@@ -862,7 +913,17 @@ class ToolsPage(BasePage):
             self.stats_grid.addWidget(c, 0, i)
         _clear_layout(self.tiles)
         self.buttons = []
-        for i, spec in enumerate(self.specs):
+        grid_row = 0
+        placed = []
+        for section, specs in _tool_order(self.specs):
+            head = caption(section.upper())
+            head.setContentsMargins(2, 10 if grid_row else 2, 0, 0)
+            self.tiles.addWidget(head, grid_row, 0, 1, 3)
+            grid_row += 1
+            for j, spec in enumerate(specs):
+                placed.append((spec, grid_row + j // 3, j % 3))
+            grid_row += (len(specs) + 2) // 3
+        for spec, row_i, col_i in placed:
             title, desc, fn, kind = spec[0], spec[1], spec[2], spec[3]
             flag = spec[4] if len(spec) > 4 else None
             disabled = (flag == "win" and not st.get("windows")) or (flag == "updates" and not st.get("updates"))
@@ -873,7 +934,8 @@ class ToolsPage(BasePage):
             # Die Breite folgt den Spalten, nicht dem langen Text: so bleiben alle Karten gleich breit.
             card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             col = QVBoxLayout(card)
-            col.setContentsMargins(16, 14, 16, 14)
+            col.setContentsMargins(18, 16, 18, 16)
+            col.setSpacing(6)
             t = QLabel(title)
             t.setProperty("role", "h2")
             d = QLabel(desc)
@@ -888,7 +950,7 @@ class ToolsPage(BasePage):
                 badge.setProperty("role", "badge")
                 col.addWidget(badge, 0, Qt.AlignLeft)
             col.addStretch(1)
-            default_label = "Nach Updates suchen" if flag == "updates" else "Öffnen"
+            default_label = "Jetzt suchen" if flag == "updates" else "Öffnen"
             b = button(spec[5] if len(spec) > 5 else default_label, kind)
             if kind == "primary" and not update_ready:  # bei einer neuen Version ist „Installieren“ der Hauptknopf
                 b.setObjectName("primary")
@@ -899,7 +961,8 @@ class ToolsPage(BasePage):
                 b.clicked.connect(fn)
             self.buttons.append(b)
             if flag == "updates":
-                repo = button("GitHub-Repository")
+                repo = button("GitHub", "ghost")
+                repo.setToolTip("Das GitHub-Repository im Browser öffnen")
                 repo.clicked.connect(lambda: webbrowser.open(updater.repo_url()))
                 row = [b, repo]
                 if update_ready:
@@ -910,7 +973,7 @@ class ToolsPage(BasePage):
                 col.addLayout(hbox(*row, stretch_last=True))
             else:
                 col.addWidget(b, 0, Qt.AlignLeft)
-            self.tiles.addWidget(card, i // 3, i % 3)
+            self.tiles.addWidget(card, row_i, col_i)
 
     def backup_export(self):
         path = self.win.pick_path("save", BACKUP_TYPES, "ram-backup.ramb")
@@ -1231,13 +1294,15 @@ class SettingsPage(BasePage):
         top.setSpacing(8)
         title = QLabel(item["label"])
         title.setProperty("role", "rowtitle")
-        title.setWordWrap(True)
-        top.addWidget(title)
         if badge:
+            top.addWidget(title)
             tag = QLabel(badge)
             tag.setProperty("role", "badge")
             top.addWidget(tag, 0, Qt.AlignVCenter)
-        top.addStretch(1)
+            top.addStretch(1)
+        else:
+            title.setWordWrap(True)  # mit Dehnfaktor, sonst bricht ein kurzer Titel unnötig um
+            top.addWidget(title, 1)
         text.addLayout(top)
         if item.get("hint"):
             hint_label = QLabel(item["hint"])

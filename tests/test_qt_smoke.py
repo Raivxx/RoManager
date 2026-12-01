@@ -65,7 +65,7 @@ class _Any(metaclass=_Meta):
 
 
 def _install_stub():
-    names = ["PySide6", "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets"]
+    names = ["PySide6", "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets", "PySide6.QtSvg"]
     for name in names:
         mod = types.ModuleType(name)
         mod.__getattr__ = lambda attr: _Any

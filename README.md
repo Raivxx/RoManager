@@ -31,6 +31,12 @@ Geht die EXE sofort wieder zu bzw. bleibt ein schwarzes Fenster offen: `build-de
 
 Dieses Projekt basiert auf [niccsprojects/Roblox-Account-Manager](https://github.com/niccsprojects/Roblox-Account-Manager), das unter GPL-3.0 steht. Auch diese Version steht unter GPL-3.0. Der Quellcode ist öffentlich, die Lizenzdatei `LICENSE` gehört ins Repo.
 
+## Neu in 2.17: neues Design
+
+- Seitenleiste links mit Symbolen statt Reitern oben. Suche, Filter und Startknöpfe gibt es nur auf der Konten-Seite.
+- Kontenliste mit Avatar, Statuszeile und Robux, Filter nach Status, Werkzeuge nach Themen geordnet.
+- Ruhigere Farben, die Akzentfarbe gilt jetzt überall (Auswahl, Hover, Schalter).
+
 ## Neu in 2.14: Bewegung und aufgeräumte Einstellungen
 
 - Mehr Bewegung: Seiten gleiten beim Wechsel herein, der Unterstrich unter dem Reiter wandert zum neuen Reiter, Schalter und Meldungen gleiten ein. Unter Einstellungen → Oberfläche → Bewegung wählst du Normal, Dezent oder Aus.

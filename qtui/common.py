@@ -15,7 +15,7 @@ class Switch(QAbstractButton):
     """Schalter mit Regler: an = Akzentfarbe, aus = grau. Verhält sich wie eine Checkbox (toggled, setChecked).
     Beim Umschalten gleitet der Regler; die Stärke kommt aus der Einstellung „Bewegung“."""
     TRACK_W, TRACK_H, GAP, MAX_TEXT_W = 40, 22, 10, 460
-    OFF_COLOR = "#2a333d"
+    OFF_COLOR = "#2a313d"
 
     def __init__(self, text="", parent=None):
         super().__init__(parent)
@@ -89,7 +89,10 @@ class Switch(QAbstractButton):
         p.drawEllipse(QRectF(x, y + 3, d, d))
         if self.text():
             p.setPen(self.palette().windowText().color())
-            tr = QRectF(self.TRACK_W + self.GAP, 0, self._text_w(), self.height())
+            # Die volle verfügbare Breite nutzen: die Größe aus sizeHint kann von einer älteren Schrift stammen
+            # (vor dem Stylesheet), dann bräche ein kurzer Text sonst mitten im Wort um.
+            tr = QRectF(self.TRACK_W + self.GAP, 0, max(self._text_w(), self.width() - self.TRACK_W - self.GAP),
+                        self.height())
             p.drawText(tr, int(Qt.AlignVCenter | Qt.AlignLeft) | int(Qt.TextWordWrap), self.text())
         p.end()
 
@@ -192,7 +195,7 @@ def ask_form(parent, title, text="", fields=(), ok="OK", cancel="Abbrechen"):
         widgets[f["name"]] = (w, f)
     outer.addLayout(form)
     err = QLabel("")
-    err.setStyleSheet("color: #f07986;")
+    err.setStyleSheet("color: #f2727f;")
     outer.addWidget(err)
     buttons = QDialogButtonBox()
     okb = buttons.addButton(ok, QDialogButtonBox.AcceptRole)

@@ -158,3 +158,33 @@ def toast_in(label, x, y):
 def toast_out(label, on_done):
     """Meldung ausblenden. Danach ruft on_done auf, zum Beispiel label.hide."""
     fade(label, 1.0, 0.0, ms(180), on_done)
+
+
+class SideIndicator:
+    """Senkrechter Balken links neben dem gewählten Eintrag der Seitenleiste. Er gleitet zum neuen Eintrag."""
+
+    def __init__(self, bar, width=3):
+        self.bar = bar
+        self.thick = width
+        self.line = QFrame(bar)
+        self.line.setObjectName("navIndicator")
+        self.line.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.line.hide()
+        self.anim = QPropertyAnimation(self.line, b"geometry", bar)
+        self.anim.setEasingCurve(QEasingCurve.OutCubic)
+
+    def place(self, item, animate=True):
+        """Setzt den Balken neben item (ein Widget innerhalb von bar oder darunter)."""
+        top_left = item.mapTo(self.bar, item.rect().topLeft())
+        h = max(0, item.height() - 16)
+        rect = QRect(0, top_left.y() + (item.height() - h) // 2, self.thick, h)
+        self.anim.stop()
+        if animate and enabled() and self.line.isVisible():
+            self.anim.setDuration(ms(240))
+            self.anim.setStartValue(self.line.geometry())
+            self.anim.setEndValue(rect)
+            self.anim.start()
+        else:
+            self.line.setGeometry(rect)
+        self.line.show()
+        self.line.raise_()
