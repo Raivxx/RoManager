@@ -43,5 +43,34 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\RobloxAccountManager.exe"; 
 [Run]
 Filename: "{app}\RobloxAccountManager.exe"; Description: "{#MyAppName} jetzt starten"; Flags: nowait postinstall skipifsilent
 
+[Code]
+// Der Manager startet beim Beenden einen kleinen Helfer (RobloxAccountManager.exe --gfx-restore), der die
+// Roblox-Grafikwerte zurücksetzt, sobald Roblox zu ist. Er läuft aus dem Programmordner und sperrt die Dateien.
+// Ihn kann Windows nicht „schließen“ (er hat kein Fenster), daher beendet ihn Setup vor dem Kopieren.
+// Nur der Helfer wird beendet; ein offener Manager wird wie bisher über CloseApplications geschlossen.
+procedure StopRestoreHelper();
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | ' +
+    'Where-Object { $_.Name -eq ''RobloxAccountManager.exe'' -and $_.CommandLine -like ''*--gfx-restore*'' } | ' +
+    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(400);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopRestoreHelper();
+  Result := '';
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  StopRestoreHelper();
+  Result := True;
+end;
+
 [UninstallDelete]
 ; Accounts, Cookies und Einstellungen liegen in %APPDATA%\RobloxAccountManager und bleiben beim Deinstallieren erhalten.

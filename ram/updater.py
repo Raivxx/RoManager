@@ -9,7 +9,7 @@ Accounts, Cookies und Einstellungen liegen in %APPDATA% und bleiben unberuehrt.
 Schutz: nur GitHub-Adressen, die Pruefsumme muss stimmen, und die Datei muss ein Programm sein (MZ-Kopf).
 Das schuetzt vor Uebertragungsfehlern und Manipulation unterwegs, nicht davor, dass jemand mit
 Schreibzugriff aufs Repo ein boeses Release hochlaedt - deshalb 2FA am GitHub-Konto."""
-import hashlib, json, os, re, subprocess, sys, urllib.error, urllib.request
+import hashlib, json, ntpath, os, re, subprocess, sys, urllib.error, urllib.request
 from urllib.parse import urlsplit
 
 from . import __version__
@@ -229,6 +229,10 @@ def batch_script(setup: str, exe: str) -> str:
             f'set "SETUP={setup}"\r\n'
             f'set "APP={exe}"\r\n'
             "ping -n 4 127.0.0.1 >nul\r\n"
+            # Der Grafik-Helfer (gleiche EXE mit --gfx-restore) läuft nach dem Beenden weiter und sperrt die Dateien.
+            # Der Manager selbst ist hier schon zu, also alle Instanzen beenden. Ohne Pipe, ohne Zusatzfenster.
+            f'taskkill /F /IM "{ntpath.basename(exe)}" >nul 2>nul\r\n'
+            "ping -n 2 127.0.0.1 >nul\r\n"
             '"%SETUP%" /VERYSILENT /SUPPRESSMSGBOX /NORESTART /CLOSEAPPLICATIONS\r\n'
             'start "" "%APP%"\r\n'
             'del /Q "%SETUP%" >nul 2>nul\r\n'

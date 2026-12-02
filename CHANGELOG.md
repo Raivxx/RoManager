@@ -3,6 +3,11 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.18.1 (02.12.2026)
+
+### Behoben
+- Das Update brach mit „Das Setup konnte nicht alle Anwendungen automatisch schließen“ ab. Schuld war der kleine Helfer, der nach dem Beenden die Roblox-Grafikwerte zurücksetzt: Er lief aus dem Programmordner weiter. Setup und Update beenden ihn jetzt vor der Installation, auch beim Deinstallieren.
+
 ## 2.18.0 (02.12.2026)
 
 ### Neu

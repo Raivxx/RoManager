@@ -72,6 +72,13 @@ class Script(unittest.TestCase):
         self.assertNotIn("find", s)
         self.assertNotIn("|", s)
 
+    def test_batch_stops_restore_helper_before_setup(self):
+        """Der Grafik-Helfer läuft nach dem Beenden weiter und sperrt die Programmdateien. Ohne taskkill meldete
+        der Installer „Das Setup konnte nicht alle Anwendungen automatisch schließen“."""
+        s = updater.batch_script(r"C:\u\setup.exe", r"C:\p\RobloxAccountManager\RobloxAccountManager.exe")
+        kill = s.index('taskkill /F /IM "RobloxAccountManager.exe"')
+        self.assertLess(kill, s.index('"%SETUP%"'))
+
     def test_no_console_flag(self):
         self.assertEqual(updater.CREATE_NO_WINDOW, 0x08000000)
 
