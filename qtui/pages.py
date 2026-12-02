@@ -1,7 +1,7 @@
 """Die übrigen Seiten: Spiele, Server, Verlauf, AFK-Modus, Grafik, Werkzeuge und Einstellungen."""
 import webbrowser
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea,
@@ -12,6 +12,7 @@ from ram import __version__, updater
 from . import common, motion
 from .common import Switch, ask_form, button, caption, confirm, hbox, num, wait_job
 from .dialogs import ImportDialog, ReportDialog
+from .modal import Modal
 from .tutorial import maybe_show
 from .theme import MUTED, RED, TEAL
 
@@ -1132,57 +1133,51 @@ def _padded(widget, left=20, top=12, right=20, bottom=12):
     return box
 
 
+CATEGORY_ICONS = {"Allgemein": "settings", "Oberfläche": "palette", "Tastenkürzel": "keyboard", "AFK-Modus": "afk",
+                  "Sicherheit": "shield", "Netzwerk": "wifi", "Roblox": "box", "Backup & Daten": "archive",
+                  "Protokoll": "file-text"}
+AUTOSAVE_MS = 600
+
+
 class SettingsPage(BasePage):
+    """Inhalt des Einstellungsfensters: Reiter je Bereich, darunter die Einstellungen des Bereichs.
+    Änderungen werden kurz nach der Eingabe automatisch gespeichert."""
+
     def __init__(self, win):
         super().__init__(win)
+        self.outer.setContentsMargins(0, 0, 0, 0)
+        self.outer.setSpacing(0)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Einstellungen durchsuchen …")
         self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(250)
         self.search.textChanged.connect(lambda _t: self.render_category())
-        self.outer.addLayout(page_header("Einstellungen", "Änderungen wirken nach „Speichern“", [self.search]))
 
-        body = QHBoxLayout()
-        body.setSpacing(22)
-        self.cats = QListWidget()
-        self.cats.setFixedWidth(200)
-        self.cats.setStyleSheet("QListWidget::item { padding: 9px 12px; border-radius: 8px; }")
-        body.addWidget(self.cats)
         self.body_inner = QWidget()
         self.body_col = QVBoxLayout(self.body_inner)
-        self.body_col.setContentsMargins(0, 0, 10, 0)
-        self.body_col.setSpacing(16)
-        body.addWidget(scroll_page(self.body_inner), 1)
-        self.outer.addLayout(body, 1)
+        self.body_col.setContentsMargins(22, 14, 22, 18)
+        self.body_col.setSpacing(0)
+        self.outer.addWidget(scroll_page(self.body_inner), 1)
 
-        # Leiste unten: nur sichtbar, wenn etwas geändert, aber noch nicht gespeichert ist
+        # Ältere Teile (Tests, Rundgang) erwarten diese Felder; gespeichert wird automatisch.
         self.savebar = QFrame()
-        self.savebar.setProperty("role", "savebar")
-        bar = QHBoxLayout(self.savebar)
-        bar.setContentsMargins(18, 10, 12, 10)
-        bar.setSpacing(10)
-        self.dirty_label = QLabel("")
-        self.dirty_label.setProperty("role", "muted")
-        self.discard_btn = button("Verwerfen")
-        self.save_btn = button("Speichern", "primary")
-        bar.addWidget(self.dirty_label)
-        bar.addStretch(1)
-        bar.addWidget(self.discard_btn)
-        bar.addWidget(self.save_btn)
         self.savebar.hide()
-        self.outer.addWidget(self.savebar)
+        self.dirty_label = QLabel("")
+        self.save_btn = button("Speichern", "primary")
+        self.discard_btn = button("Verwerfen")
 
         self.schema = []
         self.draft = {}
         self.saved = {}
         self.current = ""
         self.controls = {}
-        self.cats.currentRowChanged.connect(self.pick_category)
-        self.save_btn.clicked.connect(lambda: self.save(False))
-        self.discard_btn.clicked.connect(self.discard)
+        self.modal = None             # das offene Einstellungsfenster (SettingsDialog)
+        self._loading = False
+        self.autosave = QTimer(self)
+        self.autosave.setSingleShot(True)
+        self.autosave.timeout.connect(lambda: self.save(False, quiet=True))
 
     def show_page(self):
-        """Beim Öffnen der Seite. Ungespeicherte Änderungen bleiben, wenn man nur kurz woanders war."""
+        """Beim Öffnen. Noch nicht gespeicherte Änderungen bleiben erhalten."""
         if self.saved and self._dirty():
             self._render_all()
             return
@@ -1198,17 +1193,10 @@ class SettingsPage(BasePage):
     def _render_all(self):
         self.schema = self.bridge.settings_schema()["categories"]
         titles = [c["title"] for c in self.schema]
-        keep = self.current if self.current in titles else (titles[0] if titles else "")
-        self.cats.blockSignals(True)
-        self.cats.clear()
-        for t in titles:
-            self.cats.addItem(t)
-        self.current = keep
-        if titles:
-            self.cats.setCurrentRow(titles.index(keep))
-        self.cats.blockSignals(False)
+        self.current = self.current if self.current in titles else (titles[0] if titles else "")
+        if self.modal is not None:
+            self.modal.sync_tabs(titles, self.current)
         self.render_category()
-        self._sync_bar()
 
     def pick_category(self, row):
         if row < 0 or row >= len(self.schema):
@@ -1219,9 +1207,10 @@ class SettingsPage(BasePage):
             self.search.clear()
             self.search.blockSignals(False)
         self.render_category()
-        motion.fade(self.body_inner, 0.0, 1.0, motion.ms(160))
+        motion.fade(self.body_inner, 0.0, 1.0, motion.ms(140))
 
     def render_category(self):
+        self._loading = True
         common_clear(self.body_col)
         self.controls = {}
         query = self.search.text().strip().lower()
@@ -1232,17 +1221,31 @@ class SettingsPage(BasePage):
             if cat is not None:
                 self._render_card(cat)
         self.body_col.addStretch(1)
+        self._loading = False
+
+    def _group(self, title, text=""):
+        head = QVBoxLayout()
+        head.setContentsMargins(0, 6, 0, 8)
+        head.setSpacing(4)
+        head.addWidget(caption(title.upper(), "group"))
+        if text:
+            sub = QLabel(text)
+            sub.setProperty("role", "foot")
+            sub.setWordWrap(True)
+            head.addWidget(sub)
+        self.body_col.addLayout(head)
 
     def _render_card(self, cat):
-        card, col = self._card(cat["title"], CATEGORY_TEXT.get(cat["title"], ""))
-        for item in cat["items"]:
-            col.addWidget(_divider())
-            col.addWidget(self._row(item))
+        self._group(cat["title"], CATEGORY_TEXT.get(cat["title"], ""))
+        for i, item in enumerate(cat["items"]):
+            if i:
+                self.body_col.addWidget(_divider())
+            self.body_col.addWidget(self._row(item))
         actions = self._actions(cat["title"])
         if actions:
-            col.addWidget(_divider())
-            col.addWidget(self._action_row(actions))
-        self.body_col.addWidget(card)
+            self.body_col.addSpacing(10)
+            self._group("Aktionen")
+            self.body_col.addWidget(self._action_row(actions))
 
     def _render_results(self, query):
         """Suche über alle Bereiche: jede Treffer-Zeile nennt ihren Bereich."""
@@ -1252,17 +1255,16 @@ class SettingsPage(BasePage):
                 blob = f"{item['label']} {item.get('hint', '')} {cat['title']}".lower()
                 if query in blob:
                     hits.append((cat["title"], item))
-        note = f"{len(hits)} Treffer für „{self.search.text().strip()}“" if hits else ""
-        card, col = self._card("Suchergebnisse", note)
+        self._group("Suchergebnisse", f"{len(hits)} Treffer für „{self.search.text().strip()}“" if hits else "")
         if not hits:
             empty = QLabel("Keine Einstellung passt dazu. Probiere einen anderen Begriff, zum Beispiel Schrift oder Netzwerk.")
             empty.setProperty("role", "muted")
             empty.setWordWrap(True)
-            col.addWidget(_padded(empty, 20, 0, 20, 16))
-        for cat_title, item in hits:
-            col.addWidget(_divider())
-            col.addWidget(self._row(item, cat_title))
-        self.body_col.addWidget(card)
+            self.body_col.addWidget(empty)
+        for i, (cat_title, item) in enumerate(hits):
+            if i:
+                self.body_col.addWidget(_divider())
+            self.body_col.addWidget(self._row(item, cat_title))
 
     def _card(self, title, text=""):
         """Karte mit Überschrift. Gibt (Karte, Spalte für die Zeilen) zurück."""
@@ -1286,7 +1288,7 @@ class SettingsPage(BasePage):
         """Eine Einstellung: Bezeichnung (mit optionaler Bereichsmarke), Hinweis und Bedienelement."""
         row = QWidget()
         h = QHBoxLayout(row)
-        h.setContentsMargins(20, 12, 20, 12)
+        h.setContentsMargins(0, 11, 0, 11)
         h.setSpacing(20)
         text = QVBoxLayout()
         text.setSpacing(3)
@@ -1352,14 +1354,16 @@ class SettingsPage(BasePage):
         return [k for k, v in self.draft.items() if self.saved.get(k) != v]
 
     def _sync_bar(self):
-        n = len(self._dirty())
-        if n == 0:
-            self.savebar.hide()
+        """Nach einer Änderung kurz warten, dann automatisch speichern (Tippen in Feldern löst nicht jedes Mal aus)."""
+        if self._loading or not self._dirty():
             return
-        self.dirty_label.setText(f"{n} ungespeicherte Änderung" + ("en" if n != 1 else ""))
-        if self.savebar.isHidden():
-            self.savebar.show()
-            motion.fade(self.savebar, 0.0, 1.0, motion.ms(200))
+        self.autosave.start(AUTOSAVE_MS)
+
+    def flush(self):
+        """Offene Änderungen sofort speichern (beim Schließen des Fensters)."""
+        if self.autosave.isActive() or self._dirty():
+            self.autosave.stop()
+            self.save(False, quiet=True)
 
     def _actions(self, title):
         """Schaltflächen am Ende einer Karte, als (Beschriftung, Aktion, Stil)."""
@@ -1383,7 +1387,7 @@ class SettingsPage(BasePage):
     def _action_row(self, actions):
         row = QWidget()
         h = QHBoxLayout(row)
-        h.setContentsMargins(20, 12, 20, 14)
+        h.setContentsMargins(0, 2, 0, 6)
         h.setSpacing(8)
         for label, fn, kind in actions:
             b = button(label, kind or None)
@@ -1403,7 +1407,7 @@ class SettingsPage(BasePage):
         self.draft["use_password"] = True
         self.render_category()
         self._sync_bar()
-        self.win.toast("Passwort gesetzt – „Speichern“ nicht vergessen", "info", 5000)
+        self.win.toast("Passwort gesetzt", "info", 4000)
 
     def check_roblox(self):
         res = self.bridge.roblox_check()
@@ -1422,7 +1426,7 @@ class SettingsPage(BasePage):
         self.draft["roblox_version"] = "custom"
         self.render_category()
         self._sync_bar()
-        self.win.toast("Datei gesetzt – „Speichern“ nicht vergessen", "info", 5000)
+        self.win.toast("Datei gesetzt", "info", 4000)
 
     def reset_settings(self):
         if not confirm(self, "Zurücksetzen", "Alle Einstellungen auf Standard setzen?\n"
@@ -1434,7 +1438,7 @@ class SettingsPage(BasePage):
         self.win.refresh()
         self.reload()
 
-    def save(self, kill_multi):
+    def save(self, kill_multi, quiet=False):
         was_locked = bool(self.bridge.store.settings.get("use_password"))
         res = self.bridge.settings_save(self.draft, kill_multi)
         if res.get("need_password"):
@@ -1442,27 +1446,43 @@ class SettingsPage(BasePage):
                             [{"name": "pw", "label": "Passwort", "kind": "password", "required": True}])
             if not vals:
                 self.draft["use_password"] = False
-                return self.save(kill_multi)
+                self._rerender_keep()
+                return self.save(kill_multi, quiet)
             set_res = self.bridge.set_password(vals["pw"])
             if not set_res.get("ok"):
                 return self.win.toast(set_res.get("error", "Passwort nicht gesetzt"), "error", 6000)
-            return self.save(kill_multi)
+            return self.save(kill_multi, quiet)
         if res.get("needs_kill"):
             if not confirm(self, "Multi Roblox", f"{res.get('error', '')}\n\nRoblox jetzt schließen und speichern?",
                            "Schließen und speichern"):
+                self.draft["multi_roblox"] = self.saved.get("multi_roblox")
+                self._rerender_keep()
                 return None
-            return self.save(True)
+            return self.save(True, quiet)
         if not res.get("ok"):
             return self.win.toast(res.get("error", "Speichern nicht möglich"), "error", 6000)
         if res.get("warning"):
             self.win.toast(f"Gespeichert – {res['warning']}", "warn", 6000)
         elif was_locked and not self.bridge.store.settings.get("use_password"):
             self.win.toast("Passwortsperre aus – die Accounts werden ohne Passwort gespeichert", "warn", 6000)
-        else:
+        elif not quiet:
             self.win.toast("Einstellungen gespeichert")
+        style_keys = ("accent", "font_scale", "ui_motion")
+        restyle = any(self.saved.get(k) != self.draft.get(k) for k in style_keys)
+        self.saved = dict(self.draft)
         self.win.refresh()
-        self.win.settings_changed()
-        self.reload()
+        if restyle or not quiet:
+            self.win.settings_changed()
+        else:
+            self.win.bind_shortcuts()
+        if self.modal is not None:
+            self.modal.flash_saved()
+        if not quiet:
+            self.reload()
+
+    def _rerender_keep(self):
+        """Felder neu zeichnen, ohne die Werte neu zu laden (nach einer zurückgenommenen Änderung)."""
+        self.render_category()
 
     def discard(self):
         self.win.toast("Änderungen verworfen", "info", 2000)
@@ -1471,3 +1491,59 @@ class SettingsPage(BasePage):
 
 def common_clear(layout):
     _clear_layout(layout)
+
+
+class SettingsDialog(Modal):
+    """Einstellungen als Fenster über der App: Reiter oben, Inhalt darunter, Fußzeile mit „Fertig“."""
+
+    def __init__(self, win, page):
+        super().__init__(win, "Einstellungen", width=640, height=min(720, max(560, win.height() - 80)))
+        self.win = win
+        self.page = page
+        page.modal = self
+        self.tabs_box.setContentsMargins(0, 0, 0, 4)
+        self.add_divider()
+        self.body.setContentsMargins(0, 0, 0, 0)
+        self.body.addWidget(page, 1)
+        page.show()
+        foot = self.show_footer()
+        self.saved_label = QLabel("Änderungen werden automatisch gespeichert")
+        self.saved_label.setProperty("role", "foot")
+        foot.addWidget(self.saved_label)
+        foot.addStretch(1)
+        page.search.setFixedWidth(220)
+        foot.addWidget(page.search)
+        done = button("Fertig")
+        done.setDefault(False)
+        done.setAutoDefault(False)
+        done.clicked.connect(self.accept)
+        foot.addWidget(done)
+        self._titles = []
+        self._flash = QTimer(self)
+        self._flash.setSingleShot(True)
+        self._flash.timeout.connect(lambda: self.saved_label.setText("Änderungen werden automatisch gespeichert"))
+
+    def sync_tabs(self, titles, current):
+        if titles != self._titles:
+            for b in self.tab_buttons:
+                self.tab_group.removeButton(b)
+                b.deleteLater()
+            self.tab_buttons = []
+            for t in titles:
+                self.add_tab(" " + t.replace("&", "&&"), CATEGORY_ICONS.get(t, "settings"), self.page.pick_category)
+            self.layout_tabs(5)
+            self._titles = list(titles)
+            from .theme import accent_hex
+            self.tint_tabs(accent_hex(self.win.bridge.store.settings.get("accent", "Türkis")))
+        if current in titles:
+            self.tab_buttons[titles.index(current)].setChecked(True)
+
+    def flash_saved(self):
+        self.saved_label.setText("✓ Gespeichert")
+        self._flash.start(1600)
+
+    def done(self, result):
+        self.page.flush()
+        self.page.modal = None
+        self.page.setParent(None)
+        super().done(result)

@@ -4,17 +4,18 @@ import webbrowser
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QRadioButton, QScrollArea,
-                               QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
+                               QStackedWidget, QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
 
 from ram import __version__, updater
 
 from .common import Switch, button, caption, copy_text, wait_job
+from .modal import Modal
 from .theme import AMBER, BLUE, MUTED, RED
 
 
 def _err_label():
     lbl = QLabel("")
-    lbl.setStyleSheet("color: #f07986;")
+    lbl.setStyleSheet("color: #f2727f;")
     lbl.setWordWrap(True)
     return lbl
 
@@ -81,25 +82,30 @@ def add_account_flow(win):
     if chooser.exec() != QDialog.Accepted:
         return
     if chooser.choice == "browser":
-        res = win.bridge.add_via_browser()
-        if not res.get("job"):
-            return win.toast(res.get("error") or "Browser-Login nicht möglich", "error")
-        st = wait_job(win, win.bridge, res["job"], "Browser-Login", external_input=True)
-        # Ein Abbruch endet als Fehler „Abgebrochen“ und nicht als „cancelled“. Sonst bliebe er stumm.
-        if st.get("status") == "cancelled" or st.get("error") == "Abgebrochen":
-            return win.toast("Browser-Login abgebrochen", "warn")
-        if st.get("status") != "done":
-            if st.get("error") and st.get("error") != "Abgebrochen":
-                win.toast(st["error"], "error", 8000)
-            return
-        win.toast(f"{st['result']['username']} hinzugefügt")
-        win.refresh()
+        browser_login_flow(win)
     elif chooser.choice == "cookie":
         CookieDialog(win).exec()
         win.refresh()
     elif chooser.choice == "import":
         ImportDialog(win).exec()
         win.refresh()
+
+
+def browser_login_flow(win):
+    """Browser-Login für ein Konto: das Cookie wird nach der Anmeldung automatisch übernommen."""
+    res = win.bridge.add_via_browser()
+    if not res.get("job"):
+        return win.toast(res.get("error") or "Browser-Login nicht möglich", "error")
+    st = wait_job(win, win.bridge, res["job"], "Browser-Login", external_input=True)
+    # Ein Abbruch endet als Fehler „Abgebrochen“ und nicht als „cancelled“. Sonst bliebe er stumm.
+    if st.get("status") == "cancelled" or st.get("error") == "Abgebrochen":
+        return win.toast("Browser-Login abgebrochen", "warn")
+    if st.get("status") != "done":
+        if st.get("error") and st.get("error") != "Abgebrochen":
+            win.toast(st["error"], "error", 8000)
+        return
+    win.toast(f"{st['result']['username']} hinzugefügt")
+    win.refresh()
 
 
 class CookieDialog(QDialog):
@@ -285,18 +291,24 @@ class ReportDialog(QDialog):
 
 # ---------- Import ----------
 class ImportDialog(QDialog):
-    def __init__(self, win):
+    def __init__(self, win, embedded=False):
         super().__init__(win)
         self.win = win
         self.bridge = win.bridge
         self.paths = []
         self.setWindowTitle("Accounts importieren")
-        self.setMinimumSize(640, 520)
         col = QVBoxLayout(self)
         col.setSpacing(10)
-        col.addLayout(_heading(self, "Accounts importieren",
-                               "Wähle einen Ordner (z. B. mit accounts.json und den u<ID>.cookie-Dateien) oder einzelne "
-                               "Dateien. Erkannt werden .cookie, .txt, .csv und .json."))
+        if embedded:  # als Reiter im Fenster „Konten importieren“
+            self.setWindowFlags(Qt.Widget)
+            col.setContentsMargins(0, 0, 0, 0)
+            col.addWidget(_note("Wähle einen Ordner (z. B. mit accounts.json und den u<ID>.cookie-Dateien) oder einzelne "
+                                "Dateien. Erkannt werden .cookie, .txt, .csv und .json."))
+        else:
+            self.setMinimumSize(640, 520)
+            col.addLayout(_heading(self, "Accounts importieren",
+                                   "Wähle einen Ordner (z. B. mit accounts.json und den u<ID>.cookie-Dateien) oder "
+                                   "einzelne Dateien. Erkannt werden .cookie, .txt, .csv und .json."))
         top = QHBoxLayout()
         self.folder = button("Ordner wählen", "primary")
         self.files = button("Dateien wählen")
@@ -403,6 +415,133 @@ class ImportDialog(QDialog):
         self.win.toast(f"Import: {r.get('new', 0)} neu, {r.get('updated', 0)} aktualisiert, {len(bad)} ungültig",
                        "warn" if bad else "ok", 5000)
         self.win.refresh()
+
+
+# ---------- Konten importieren (Fenster mit drei Reitern) ----------
+def _note(text, role="hint"):
+    lbl = QLabel(text)
+    lbl.setWordWrap(True)
+    lbl.setProperty("role", role)
+    return lbl
+
+
+class ImportAccountsDialog(Modal):
+    """Konten importieren: per Cookie, per Benutzer:Passwort (Browser) oder aus alten Kontodaten (Dateien)."""
+    TABS = ("Per Cookie", "Per Benutzer:Passwort", "Alte Kontodaten")
+
+    def __init__(self, win, tab=0):
+        super().__init__(win, "Konten importieren", width=620)
+        self.win = win
+        self.bridge = win.bridge
+        self.stack = QStackedWidget()
+        self.body.addWidget(self.stack, 1)
+        for i, title in enumerate(self.TABS):
+            self.add_tab(title, None, self.pick)
+        self.layout_tabs()
+        self.tabs_box.setContentsMargins(18, 0, 18, 4)
+
+        # Per Cookie
+        page = QWidget()
+        col = QVBoxLayout(page)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(10)
+        col.addWidget(_note("Ein .ROBLOSECURITY-Cookie pro Zeile. Zeilen im Format benutzername:passwort:cookie "
+                            "gehen auch. Jedes Cookie wird bei Roblox geprüft, bevor es gespeichert wird."))
+        self.cookie_text = QPlainTextEdit()
+        self.cookie_text.setObjectName("json")
+        self.cookie_text.setPlaceholderText("_|WARNING:-DO-NOT-SHARE-THIS-…")
+        self.cookie_text.setMinimumHeight(140)
+        col.addWidget(self.cookie_text, 1)
+        self.cookie_err = _err_label()
+        col.addWidget(self.cookie_err)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        self.cookie_btn = button("Hinzufügen", "primary")
+        self.cookie_btn.clicked.connect(self.add_cookies)
+        row.addWidget(self.cookie_btn)
+        col.addLayout(row)
+        self.stack.addWidget(page)
+
+        # Per Benutzer:Passwort
+        page = QWidget()
+        col = QVBoxLayout(page)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(10)
+        col.addWidget(_note("Ein benutzername:passwort pro Zeile. Für jedes Konto öffnet sich ein sicherer Browser und "
+                            "die Anmeldung wird ausgefüllt. Zeilen benutzername:passwort:cookie werden direkt "
+                            "übernommen, ohne Browser."))
+        self.cred_text = QPlainTextEdit()
+        self.cred_text.setObjectName("json")
+        self.cred_text.setPlaceholderText("benutzername:passwort")
+        self.cred_text.setMinimumHeight(140)
+        col.addWidget(self.cred_text, 1)
+        col.addWidget(_note("Ein CAPTCHA oder einen Bestätigungscode erledigst du im Browserfenster. Danach geht es "
+                            "von selbst weiter. Passwörter werden nicht gespeichert.", "foot"))
+        self.cred_err = _err_label()
+        col.addWidget(self.cred_err)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        self.cred_btn = button("Anmelden und hinzufügen", "primary")
+        self.cred_btn.setEnabled(False)
+        self.cred_text.textChanged.connect(lambda: self.cred_btn.setEnabled(bool(self.cred_text.toPlainText().strip())))
+        self.cookie_btn.setEnabled(False)
+        self.cookie_text.textChanged.connect(
+            lambda: self.cookie_btn.setEnabled(bool(self.cookie_text.toPlainText().strip())))
+        self.cred_btn.clicked.connect(self.add_userpass)
+        row.addWidget(self.cred_btn)
+        col.addLayout(row)
+        self.stack.addWidget(page)
+
+        # Alte Kontodaten: der bisherige Import-Dialog, eingebettet
+        self.files = ImportDialog(win, embedded=True)
+        self.files.close_btn.clicked.disconnect()
+        self.files.close_btn.clicked.connect(self.reject)
+        self.stack.addWidget(self.files)
+
+        from .theme import accent_hex
+        self.tint_tabs(accent_hex(win.bridge.store.settings.get("accent", "Türkis")))
+        self.pick(tab)
+
+    def pick(self, i):
+        self.stack.setCurrentIndex(i)
+        self.tab_buttons[i].setChecked(True)
+        self.card.setFixedHeight(600 if i == 2 else 430)
+
+    def _report(self, st, err_label):
+        if st.get("status") == "cancelled" or st.get("error") == "Abgebrochen":
+            self.win.toast("Abgebrochen", "warn")
+            return False
+        if st.get("status") != "done":
+            err_label.setText(st.get("error") or "Fehler beim Hinzufügen")
+            return False
+        r = st.get("result") or {}
+        added, failed = r.get("added") or [], r.get("failed") or []
+        if failed:
+            err_label.setText("\n".join(failed[:6]) + (" …" if len(failed) > 6 else ""))
+        if added:
+            self.win.toast(f"{len(added)} Konto/Konten hinzugefügt: {', '.join(added[:3])}" + (" …" if len(added) > 3 else ""),
+                           "warn" if failed else "ok", 6000)
+            self.win.refresh()
+        return bool(added) and not failed
+
+    def add_cookies(self):
+        self.cookie_err.setText("")
+        res = self.bridge.add_cookies(self.cookie_text.toPlainText())
+        if not res.get("job"):
+            return self.cookie_err.setText(res.get("error", "Kein Cookie erkannt"))
+        st = wait_job(self, self.bridge, res["job"], "Cookies prüfen")
+        if self._report(st, self.cookie_err):
+            self.accept()
+
+    def add_userpass(self):
+        self.cred_err.setText("")
+        res = self.bridge.add_via_userpass(self.cred_text.toPlainText())
+        if not res.get("job"):
+            return self.cred_err.setText(res.get("error", "Keine gültige Zeile"))
+        st = wait_job(self, self.bridge, res["job"], "Anmelden", external_input=True)
+        if self._report(st, self.cred_err):
+            self.cred_text.clear()
+            self.accept()
 
 
 # ---------- Ersteinrichtung ----------

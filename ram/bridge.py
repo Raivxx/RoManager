@@ -234,6 +234,82 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
         self.store.save()
         return {"username": info["username"]}
 
+    def add_cookies(self, text):
+        """Mehrere Cookies (eins pro Zeile, auch „name:passwort:cookie“) als Aufgabe prüfen und speichern."""
+        cookies = []
+        for line in (text or "").splitlines():
+            c = logic.extract_cookie(line) or (roblox.clean_cookie(line) if line.strip().startswith("_|WARNING") else None)
+            if c and c not in cookies:
+                cookies.append(c)
+        if not cookies:
+            return {"ok": False, "error": "Kein Cookie erkannt"}
+        return {"ok": True, "job": self.jobs.start("cookies", lambda job: self._cookies_work(job, cookies))}
+
+    def _cookies_work(self, job, cookies):
+        added, failed = [], []
+        for i, cookie in enumerate(cookies, 1):
+            if job.cancelled():
+                break
+            job.progress(f"Cookie {i} von {len(cookies)} wird geprüft…", int(100 * (i - 1) / len(cookies)))
+            res = self.add_cookie(cookie)
+            if res.get("ok"):
+                added.append(res.get("username", "?"))
+            else:
+                failed.append(f"Zeile {i}: {res.get('error', 'ungültig')}")
+        return {"added": added, "failed": failed}
+
+    def add_via_userpass(self, text):
+        """Zeilen „benutzername:passwort“: je Konto öffnet sich der Login-Browser mit ausgefülltem Formular.
+        Zeilen mit Cookie („benutzername:passwort:cookie“) werden direkt übernommen, ohne Browser.
+        Passwörter werden nicht gespeichert und nicht protokolliert."""
+        creds, cookies = [], []
+        for line in (text or "").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            c = logic.extract_cookie(line)
+            if c:
+                cookies.append(c)
+                continue
+            user, sep, pw = line.partition(":")
+            if sep and user.strip() and pw:
+                creds.append((user.strip(), pw))
+        if not creds and not cookies:
+            return {"ok": False, "error": "Keine Zeile im Format benutzername:passwort gefunden"}
+        return {"ok": True, "job": self.jobs.start("userpass", lambda job: self._userpass_work(job, creds, cookies))}
+
+    def _userpass_work(self, job, creds, cookies):
+        added, failed = [], []
+        for i, cookie in enumerate(cookies, 1):
+            if job.cancelled():
+                return {"added": added, "failed": failed}
+            job.progress(f"Cookie {i} von {len(cookies)} wird geprüft…", None)
+            res = self.add_cookie(cookie)
+            (added if res.get("ok") else failed).append(res.get("username") or res.get("error", "ungültig"))
+        for i, (user, pw) in enumerate(creds, 1):
+            if job.cancelled():
+                break
+            head = f"Konto {i} von {len(creds)}: {user}"
+
+            def progress(text, pct=None, head=head):
+                job.progress(f"{head}\n{text}", pct)
+            try:
+                cookie = browser.login_via_browser(cancel=job.cancelled, progress=progress,
+                                                   accept=roblox.get_user, fill=(user, pw))
+                info = roblox.get_user(cookie)
+            except Exception as ex:  # noqa - ein Konto darf die anderen nicht abbrechen
+                if str(ex) == "Abgebrochen":
+                    break
+                failed.append(f"{user}: {ex}")
+                continue
+            info["cookie"] = cookie
+            self.store.upsert(info)
+            acc = self.store.find(info["user_id"])
+            api.refresh_account(acc)
+            self.store.save()
+            added.append(info["username"])
+        return {"added": added, "failed": failed}
+
     # ---------- Import aus Dateien ----------
     def pick(self, mode: str, types=None, filename: str = ""):
         """Öffnet den Dateidialog des Systems. mode: folder | open | multi | save."""

@@ -3,6 +3,19 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.18.0 (02.12.2026)
+
+### Neu
+- Gibt es eine neue Version, erscheint oben eine Leiste mit „Ansehen und installieren“. Sie bleibt, bis du installierst oder sie wegklickst.
+- Konten importieren in einem Fenster mit drei Reitern: per Cookie (mehrere auf einmal, eins pro Zeile), per Benutzer:Passwort und aus alten Kontodaten.
+- Benutzer:Passwort-Login: Für jedes Konto öffnet sich der Login-Browser mit ausgefülltem Formular. CAPTCHA oder Bestätigungscode erledigst du im Browser, danach geht es von selbst weiter. Passwörter werden weder gespeichert noch protokolliert.
+- Das Menü „Hinzufügen“ hat Symbole und Abschnitte: Schnell hinzufügen, Browser-Login, Benutzer:Passwort-Login, Cookie importieren, Alte Kontodaten importieren.
+- Neue Knöpfe in der Werkzeugleiste der Konten: „Namen“ (Benutzername statt Alias), Akzentfarbe wählen und Protokoll öffnen.
+
+### Geändert
+- Die Einstellungen öffnen sich als Fenster über der App, mit Reitern und Symbolen je Bereich. Änderungen werden automatisch gespeichert, „Speichern“ gibt es nicht mehr.
+- Dunkleres, neutrales Farbschema ohne Blaustich. Die Knöpfe der Werkzeugleiste haben einen Rahmen.
+
 ## 2.17.0 (01.12.2026)
 
 ### Neu

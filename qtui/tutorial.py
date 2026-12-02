@@ -41,9 +41,9 @@ STEPS = [
      "text": "Klick auf „Grafik“. Client-Flags und Presets wirken beim nächsten Start.", "target": "nav:graphics"},
     {"wait": "tools", "title": "Werkzeuge – jetzt du",
      "text": "Klick auf „Werkzeuge“. Dort sind Backups, Import, Export und Wartung.", "target": "nav:tools"},
-    {"page": "settings", "title": "Einstellungen",
-     "text": "Hier findest du Akzentfarbe, Bewegung, Schriftgröße, Tastenkürzel, Sicherheit und Netzwerk. Alles lässt sich "
-             "jederzeit ändern."},
+    {"title": "Einstellungen",
+     "text": "Unten links öffnest du die Einstellungen: Akzentfarbe, Bewegung, Schriftgröße, Tastenkürzel, Sicherheit "
+             "und Netzwerk. Änderungen werden automatisch gespeichert.", "target": "nav:settings"},
     {"title": "Fertig",
      "text": "Das war der Rundgang. Du findest ihn jederzeit unter Werkzeuge wieder."},
 ]

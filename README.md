@@ -31,6 +31,12 @@ Geht die EXE sofort wieder zu bzw. bleibt ein schwarzes Fenster offen: `build-de
 
 Dieses Projekt basiert auf [niccsprojects/Roblox-Account-Manager](https://github.com/niccsprojects/Roblox-Account-Manager), das unter GPL-3.0 steht. Auch diese Version steht unter GPL-3.0. Der Quellcode ist öffentlich, die Lizenzdatei `LICENSE` gehört ins Repo.
 
+## Neu in 2.18: Update-Leiste, Import-Fenster, Einstellungen als Fenster
+
+- Neue Versionen meldet eine Leiste oben im Fenster.
+- Konten importieren per Cookie (mehrere auf einmal), per Benutzer:Passwort (Login-Browser mit ausgefülltem Formular) oder aus alten Kontodaten.
+- Einstellungen als Fenster mit Reitern, Änderungen werden automatisch gespeichert.
+
 ## Neu in 2.17: neues Design
 
 - Seitenleiste links mit Symbolen statt Reitern oben. Suche, Filter und Startknöpfe gibt es nur auf der Konten-Seite.

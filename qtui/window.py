@@ -2,7 +2,7 @@
 import time
 
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QKeySequence, QPainter, QPalette, QShortcut
+from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QKeySequence, QPainter, QPalette, QPixmap, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QMenu, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
@@ -267,6 +267,9 @@ class MainWindow(QMainWindow):
         col.addSpacing(6)
         for name in NAV_FOOT:
             col.addWidget(self._nav_button(name, VIEWS.index(name) + 1))
+        settings_btn = self.nav_buttons["settings"]
+        self.nav_group.removeButton(settings_btn)
+        settings_btn.setCheckable(False)
         col.addStretch(1)
 
         self.afk_badge = QLabel("")
@@ -316,12 +319,26 @@ class MainWindow(QMainWindow):
         self.add_btn.setProperty("icon_name", "plus")
         self.add_btn.setCursor(Qt.PointingHandCursor)
         self.add_btn.setPopupMode(QToolButton.InstantPopup)
-        add_menu = QMenu(self.add_btn)
-        add_menu.addAction("Konto hinzufügen…", self.accounts.add_account)
-        add_menu.addSeparator()
-        add_menu.addAction("Alle gültigen starten", self.accounts.start_all)
-        add_menu.addAction("Aktivität aktualisieren", self.accounts.presence_refresh)
-        self.add_btn.setMenu(add_menu)
+        self.add_menu = QMenu(self.add_btn)
+        self.add_menu.setObjectName("addMenu")
+        self._add_entries = [
+            ("zap", "Schnell hinzufügen", lambda: self.open_import(0)),
+            ("globe", "Browser-Login", self.accounts.browser_login),
+            ("key", "Benutzer:Passwort-Login", lambda: self.open_import(1)),
+            None,
+            ("file", "Cookie importieren", lambda: self.open_import(0)),
+            ("file-text", "Alte Kontodaten importieren", lambda: self.open_import(2)),
+            None,
+            ("refresh", "Aktivität aktualisieren", self.accounts.presence_refresh),
+        ]
+        for e in self._add_entries:
+            if e is None:
+                self.add_menu.addSeparator()
+                continue
+            act = self.add_menu.addAction(e[1], e[2])
+            act.setProperty("icon_name", e[0])
+        self.add_btn.setMenu(self.add_menu)
+        round_menu(self.add_menu)
         row1.addWidget(self.add_btn)
         self.start_all_btn = button("Alle starten")
         self.start_all_btn.setToolTip("Startet alle gültigen Konten")
@@ -383,9 +400,113 @@ class MainWindow(QMainWindow):
         self.detail_btn.setChecked(True)
         self.detail_btn.toggled.connect(self.accounts.toggle_detail)
         row2.addWidget(self.detail_btn)
+        self.names_btn = self._tool("names", "Benutzernamen statt Alias anzeigen", True, text="Namen")
+        self.names_btn.toggled.connect(self.accounts.toggle_usernames)
+        row2.insertWidget(row2.indexOf(self.sel_btn) + 1, self.names_btn)
+        row2.addWidget(self._vsep())
+        self.theme_btn = self._tool("palette", "Akzentfarbe wählen")
+        self.theme_btn.setPopupMode(QToolButton.InstantPopup)
+        self.theme_menu = QMenu(self.theme_btn)
+        self.theme_menu.aboutToShow.connect(self._fill_theme_menu)
+        self.theme_btn.setMenu(self.theme_menu)
+        round_menu(self.theme_menu)
+        row2.addWidget(self.theme_btn)
+        self.log_btn = self._tool("terminal", "Protokoll öffnen")
+        self.log_btn.clicked.connect(lambda: self.pages["tools"].open_target("log"))
+        row2.addWidget(self.log_btn)
         col.addLayout(row2)
         self.topbar = top
         return top
+
+    def _build_update_banner(self):
+        """Leiste ganz oben, sobald eine neue Version gefunden ist. Bleibt, bis installiert oder weggeklickt."""
+        bar = QFrame()
+        bar.setObjectName("updateBanner")
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(24, 8, 14, 8)
+        row.setSpacing(10)
+        self.update_icon = QLabel()
+        self.update_icon.setFixedSize(16, 16)
+        row.addWidget(self.update_icon)
+        self.update_text = QLabel("")
+        self.update_text.setTextFormat(Qt.RichText)
+        row.addWidget(self.update_text)
+        self.update_sub = QLabel("")
+        self.update_sub.setObjectName("updateSub")
+        row.addWidget(self.update_sub)
+        row.addStretch(1)
+        self.update_btn = button("Ansehen und installieren", "primary")
+        self.update_btn.setCursor(Qt.PointingHandCursor)
+        self.update_btn.clicked.connect(self.install_pending_update)
+        row.addWidget(self.update_btn)
+        later = QToolButton()
+        later.setObjectName("modalClose")
+        later.setToolTip("Ausblenden (bleibt unter Werkzeuge › Programm-Updates)")
+        later.setCursor(Qt.PointingHandCursor)
+        later.setIcon(icons.icon("x", MUTED, active=TEXT, size=14))
+        later.clicked.connect(lambda: self.update_banner.hide())
+        row.addWidget(later)
+        bar.hide()
+        self.update_banner = bar
+        return bar
+
+    def show_update_banner(self, rel):
+        accent = accent_hex(self.bridge.store.settings.get("accent", "Türkis"))
+        self.update_icon.setPixmap(icons.pixmap("download", accent, 16))
+        self.update_text.setText(f"<b>Update verfügbar:</b> Version {rel.get('version', '')}")
+        self.update_sub.setText(f"· installiert ist {__version__}")
+        if not self.update_banner.isVisible():
+            self.update_banner.show()
+            motion.fade(self.update_banner, 0.0, 1.0, motion.ms(220))
+
+    def _fill_theme_menu(self):
+        self.theme_menu.clear()
+        current = self.bridge.store.settings.get("accent", "Türkis")
+        for name, color in ACCENT_HEX.items():
+            pm = QPixmap(14, 14)
+            pm.fill(Qt.transparent)
+            p = QPainter(pm)
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(color))
+            p.drawEllipse(1, 1, 12, 12)
+            p.end()
+            act = self.theme_menu.addAction(QIcon(pm), name, lambda n=name: self.set_accent(n))
+            act.setCheckable(True)
+            act.setChecked(name == current)
+
+    def set_accent(self, name):
+        """Akzentfarbe aus der Werkzeugleiste: wird sofort gespeichert und übernommen."""
+        values = dict(self.bridge.settings_values()["values"])
+        values["accent"] = name
+        res = self.bridge.settings_save(values)
+        if not res.get("ok"):
+            return self.toast(res.get("error", "Speichern nicht möglich"), "error")
+        self.settings_changed()
+
+    def open_import(self, tab=0):
+        from .dialogs import ImportAccountsDialog
+        ImportAccountsDialog(self, tab).exec()
+        self.refresh()
+
+    def open_settings(self):
+        """Einstellungen als Fenster über der App (wie die anderen Fenster mit X und Esc)."""
+        from .pages import SettingsDialog
+        if getattr(self, "settings_dialog", None) is not None:
+            self.settings_dialog.raise_()
+            return
+        page = self.pages["settings"]
+        page.show_page()
+        dlg = SettingsDialog(self, page)
+        page._render_all()
+        self.settings_dialog = dlg
+        dlg.finished.connect(self._settings_closed)
+        dlg.open()
+
+    def _settings_closed(self, _result=0):
+        self.settings_dialog = None
+        if self.tour is not None:
+            self.tour.on_nav("settings")
 
     def _set_filter(self, index):
         self.accounts.filter.setCurrentIndex(index)
@@ -403,11 +524,13 @@ class MainWindow(QMainWindow):
         col = QVBoxLayout(content)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
+        col.addWidget(self._build_update_banner())
         col.addWidget(self._build_topbar())
 
         self.stack = QStackedWidget()
         for name in VIEWS:
-            self.stack.addWidget(self.pages[name])
+            if name != "settings":  # Einstellungen öffnen als Fenster, siehe open_settings
+                self.stack.addWidget(self.pages[name])
         col.addWidget(self.stack, 1)
 
         # Fußzeile mit Zählern und Legende
@@ -439,7 +562,11 @@ class MainWindow(QMainWindow):
         self.lock_btn.setIcon(icons.icon("lock", MUTED, active=TEXT))
         self.brand_mark.set_accent(accent)
         self.lock_page.mark.set_accent(accent)
-        for b in (self.sel_btn, self.sort_btn, self.rev_btn, self.detail_btn, self.filter_btn, self.add_btn):
+        for act in self.add_menu.actions():
+            if act.property("icon_name"):
+                act.setIcon(icons.icon(act.property("icon_name"), MUTED, active=TEXT, size=16))
+        for b in (self.sel_btn, self.sort_btn, self.rev_btn, self.detail_btn, self.filter_btn, self.add_btn,
+                  self.names_btn, self.theme_btn, self.log_btn):
             b.setIcon(icons.icon(b.property("icon_name"), MUTED, active=TEXT, checked=accent))
         self.start_btn.setIcon(icons.icon("play", on_accent(accent), size=14))
         self.search_icon.setPixmap(icons.pixmap("search", DIM, 16))
@@ -472,6 +599,8 @@ class MainWindow(QMainWindow):
 
     # ---------- Navigation ----------
     def goto(self, name):
+        if name == "settings":
+            return self.open_settings()
         if name not in self.pages:
             name = "accounts"
         page = self.pages[name]
@@ -632,6 +761,7 @@ class MainWindow(QMainWindow):
         """Nach dem Speichern: Bewegung, Schrift, Akzentfarbe und Tastenkürzel gleich übernehmen."""
         apply_settings(QApplication.instance(), self.bridge.store.settings)
         self._apply_icons()
+        self.accounts.refresh()
         self.bind_shortcuts()
 
     def _check_report_tick(self):
@@ -695,8 +825,7 @@ class MainWindow(QMainWindow):
         self.pending_update = rel  # bleibt in den Werkzeugen sichtbar, bis installiert ist
         if self.bridge.store.settings.get("auto_update"):
             return self.install_update()
-        self.toast(f"Neue Version {rel.get('version')} ist verfügbar – installiert ist {__version__}. "
-                   "Installieren unter Werkzeuge › Programm-Updates.", "info", 9000)
+        self.show_update_banner(rel)
         if self.stack.currentWidget() is self.pages.get("tools"):
             self.refresh()  # zeigt den Eintrag in den Werkzeugen sofort
 
@@ -838,6 +967,13 @@ def apply_settings(app, settings):
     except (TypeError, ValueError):
         scale = 1.0
     apply_style(app, settings.get("accent", "Türkis"), scale)
+
+
+def round_menu(menu):
+    """Menü mit runden Ecken: ohne durchsichtigen Hintergrund zeichnet Windows die Ecken eckig."""
+    menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+    menu.setAttribute(Qt.WA_TranslucentBackground, True)
+    return menu
 
 
 def caption_label(text):

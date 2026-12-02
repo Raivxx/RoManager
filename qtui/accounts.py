@@ -212,6 +212,7 @@ class AccountsPage(QWidget):
         self.groups = []
         self.loaded = False
         self.started = set()          # in dieser Sitzung gestartete Accounts (Legende „gestartet“)
+        self.show_usernames = False   # Namen-Schalter: Benutzername statt Alias
         self._profiles = []
         self._collapsed = set()
         self._avatar_bytes = {}
@@ -463,6 +464,15 @@ class AccountsPage(QWidget):
         else:
             self.table.selectAll()
 
+    def toggle_usernames(self, on):
+        """Namen-Schalter in der Werkzeugleiste: Benutzernamen statt Alias in der Liste zeigen."""
+        self.show_usernames = bool(on)
+        self.fill_tree()
+
+    def browser_login(self):
+        from .dialogs import browser_login_flow
+        browser_login_flow(self.win)
+
     def toggle_detail(self, show):
         self.detail.setVisible(bool(show))
 
@@ -575,13 +585,13 @@ class AccountsPage(QWidget):
                 child = QTreeWidgetItem(gi)
                 uid = a.get("user_id")
                 child.setData(0, Qt.UserRole, uid)
-                name = a.get("alias") or a.get("username") or ""
+                name = (a.get("username") if self.show_usernames else a.get("alias")) or a.get("username") or ""
                 child.setText(0, name)
                 child.setData(0, ROLE_FAV, bool(a.get("favorite")))
                 label, color = self._status_text(a)
                 extra = [f"R$ {num(a.get('robux'))}"]
                 if a.get("alias") and a.get("username"):
-                    extra.insert(0, a["username"])
+                    extra.insert(0, a["alias"] if self.show_usernames else a["username"])
                 child.setData(0, ROLE_SUB, " · ".join([label] + extra))
                 child.setData(0, ROLE_STATUS, color)
                 child.setSizeHint(0, QSize(0, ROW_H))
@@ -808,8 +818,7 @@ class AccountsPage(QWidget):
         self.win.start_accounts(uids)
 
     def add_account(self):
-        from .dialogs import add_account_flow
-        add_account_flow(self.win)
+        self.win.open_import(0)
 
     def presence_refresh(self):
         res = self.bridge.presence_refresh()

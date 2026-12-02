@@ -228,12 +228,13 @@ class QtShellTest(unittest.TestCase):
         newer = {"ok": True, "current": False, "version": "2.13.0", "notes": "", "page": "", "repo": ""}
         with mock.patch.object(bridge, "update_check_start", return_value={"job": 8}), \
                 mock.patch.object(bridge, "job_status", return_value={"status": "done", "result": newer}), \
-                mock.patch.object(qtui_window, "UpdateDialog") as dlg, mock.patch.object(win, "toast") as toast:
+                mock.patch.object(qtui_window, "UpdateDialog") as dlg, \
+                mock.patch.object(win, "show_update_banner") as banner:
             win.check_updates(manual=False)
             win._poll_update()
-        dlg.assert_not_called()  # beim Start kein Fenster, nur eine Meldung
+        dlg.assert_not_called()  # beim Start kein Fenster, nur die Leiste oben
         self.assertEqual(win.pending_update["version"], "2.13.0")
-        self.assertEqual(toast.call_args[0][1], "info")
+        banner.assert_called_once_with(newer)
 
     def test_failed_check_never_opens_the_update_window(self):
         bridge = self._bridge()
