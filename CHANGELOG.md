@@ -3,6 +3,15 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.19.0 (05.12.2026)
+
+### Neu
+- Neues Konto erstellen: im Menü „Hinzufügen“ oder im Reiter „Neues Konto“. Du wählst Benutzername und Passwort, die Roblox-Registrierung öffnet sich im sicheren Browser und beides ist schon eingetragen. Geburtsdatum, „Registrieren“ und CAPTCHA erledigst du im Browser, danach wird das Konto automatisch übernommen. Das Passwort wird nicht gespeichert.
+- Benutzername und Passwort werden vorher nach den Roblox-Regeln geprüft (3–20 Zeichen, höchstens ein _, Passwort ab 8 Zeichen).
+
+### Geändert
+- Das Fenster „Konten importieren“ heißt jetzt „Konten hinzufügen“.
+
 ## 2.18.1 (02.12.2026)
 
 ### Behoben

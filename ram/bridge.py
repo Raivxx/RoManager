@@ -310,6 +310,28 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
             added.append(info["username"])
         return {"added": added, "failed": failed}
 
+    def create_via_browser(self, username, password):
+        """Neues Roblox-Konto: die Registrierung öffnet sich im sicheren Browser, Benutzername und Passwort sind
+        schon eingetragen. Geburtsdatum, „Registrieren“ und CAPTCHA erledigt der Nutzer selbst, danach wird das
+        Konto übernommen. Immer nur ein Konto pro Durchgang; das Passwort wird nicht gespeichert."""
+        username, password = (username or "").strip(), password or ""
+        err = logic.signup_problem(username, password)
+        if err:
+            return {"ok": False, "error": err}
+        return {"ok": True, "job": self.jobs.start("signup", lambda job: self._signup_work(job, username, password))}
+
+    def _signup_work(self, job, username, password):
+        cookie = browser.login_via_browser(cancel=job.cancelled, progress=job.progress, accept=roblox.get_user,
+                                           fill=(username, password), signup=True)
+        job.progress("Prüfe Konto…", None)
+        info = roblox.get_user(cookie)
+        info["cookie"] = cookie
+        self.store.upsert(info)
+        acc = self.store.find(info["user_id"])
+        api.refresh_account(acc)
+        self.store.save()
+        return {"added": [info["username"]], "failed": []}
+
     # ---------- Import aus Dateien ----------
     def pick(self, mode: str, types=None, filename: str = ""):
         """Öffnet den Dateidialog des Systems. mode: folder | open | multi | save."""

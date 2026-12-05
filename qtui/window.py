@@ -325,6 +325,7 @@ class MainWindow(QMainWindow):
             ("zap", "Schnell hinzufügen", lambda: self.open_import(0)),
             ("globe", "Browser-Login", self.accounts.browser_login),
             ("key", "Benutzer:Passwort-Login", lambda: self.open_import(1)),
+            ("sparkle", "Neues Konto erstellen", lambda: self.open_import(3)),
             None,
             ("file", "Cookie importieren", lambda: self.open_import(0)),
             ("file-text", "Alte Kontodaten importieren", lambda: self.open_import(2)),

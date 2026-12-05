@@ -6,6 +6,9 @@ import json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.par
 LOGIN_URL = "https://www.roblox.com/login"
 LOGIN_PROMPT = "Bitte im Browser bei Roblox einloggen (ggf. Bestätigungscode eingeben)..."
 FILL_PROMPT = "Anmeldedaten eingetragen – CAPTCHA oder Bestätigung bitte im Browser erledigen..."
+SIGNUP_URL = "https://www.roblox.com/CreateAccount"
+SIGNUP_PROMPT = ("Benutzername und Passwort eingetragen – bitte im Browser Geburtsdatum wählen, auf „Registrieren“ "
+                 "klicken und das CAPTCHA lösen...")
 SIGNUP_HINT = "Roblox zeigt gerade die Registrierung. Zum Einloggen im Browser auf „Anmelden“ klicken."
 APPDIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "RobloxAccountManager")
 LOG_FILE = os.path.join(APPDIR, "log.txt")
@@ -192,8 +195,29 @@ _FILL_JS = """(function(u, p) {
 })(%s, %s)"""
 
 
+# Füllt nur Benutzername und Passwort der Registrierung aus. Geburtsdatum, „Registrieren“ und CAPTCHA erledigt
+# der Nutzer selbst: jedes neue Konto entsteht von Hand im Browser, das Programm klickt hier nichts an.
+_SIGNUP_JS = """(function(u, p) {
+  var a = document.querySelector('#signup-username'), b = document.querySelector('#signup-password');
+  if (!a || !b) return false;
+  var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  set.call(a, u); a.dispatchEvent(new Event('input', {bubbles: true})); a.dispatchEvent(new Event('blur'));
+  set.call(b, p); b.dispatchEvent(new Event('input', {bubbles: true})); b.dispatchEvent(new Event('blur'));
+  return true;
+})(%s, %s)"""
+
+
 def _fill_login(port: int, user: str, password: str) -> bool:
     """Trägt Benutzername und Passwort in die Login-Seite ein. True, wenn das Formular gefunden wurde."""
+    return _fill(port, _FILL_JS, user, password)
+
+
+def _fill_signup(port: int, user: str, password: str) -> bool:
+    """Trägt Benutzername und Passwort in die Registrierung ein. True, wenn das Formular gefunden wurde."""
+    return _fill(port, _SIGNUP_JS, user, password)
+
+
+def _fill(port: int, script: str, user: str, password: str) -> bool:
     import websocket
     for t in _cdp_tabs(port) or []:
         ws_url = t.get("webSocketDebuggerUrl")
@@ -201,7 +225,7 @@ def _fill_login(port: int, user: str, password: str) -> bool:
             continue
         try:
             ws = websocket.create_connection(ws_url, timeout=15, suppress_origin=True)
-            expr = _FILL_JS % (json.dumps(user), json.dumps(password))
+            expr = script % (json.dumps(user), json.dumps(password))
             ws.send(json.dumps({"id": 7, "method": "Runtime.evaluate",
                                 "params": {"expression": expr, "returnByValue": True}}))
             while True:
@@ -286,7 +310,7 @@ def _not_confirmed(accept, cookie):
         return str(e) or e.__class__.__name__
 
 
-def _try_login(exe, timeout, cancel, progress, accept=None, fill=None):
+def _try_login(exe, timeout, cancel, progress, accept=None, fill=None, signup=False):
     port = _free_port()
     profile = tempfile.mkdtemp(prefix="ram_login_")
     args = [exe, f"--remote-debugging-port={port}", f"--user-data-dir={profile}", "--no-first-run",
@@ -312,31 +336,33 @@ def _try_login(exe, timeout, cancel, progress, accept=None, fill=None):
             time.sleep(0.5)
         if not ready:
             raise _LaunchFailed(f"{exe}: Debug-Port antwortet nicht")
-        progress("Roblox-Login wird geladen...", None)
+        progress("Roblox-Registrierung wird geladen..." if signup else "Roblox-Login wird geladen...", None)
+        url, prompt = (SIGNUP_URL, SIGNUP_PROMPT) if signup else (LOGIN_URL, LOGIN_PROMPT)
+        filler = _fill_signup if signup else _fill_login
         err = None
         for attempt in range(4):
             if cancel():
                 raise BrowserError("Abgebrochen")
-            err = _navigate(port, LOGIN_URL)
+            err = _navigate(port, url)
             if not err:
                 break
             time.sleep(3)
         if err:
-            raise BrowserError(f"Die Roblox-Login-Seite konnte nicht geladen werden: {err}\n"
+            raise BrowserError(f"Die Roblox-Seite konnte nicht geladen werden: {err}\n"
                                "Pruefe Internet, Firewall, VPN oder Proxy.\nDetails: " + LOG_FILE)
-        progress(LOGIN_PROMPT, None)
+        progress(prompt, None)
         if fill:
             # Die Seite baut das Formular per Skript auf: einige Sekunden lang erneut versuchen.
             for _ in range(20):
                 if cancel():
                     raise BrowserError("Abgebrochen")
-                if _fill_login(port, fill[0], fill[1]):
-                    log("Login-Formular ausgefuellt")
-                    progress(FILL_PROMPT, None)
+                if filler(port, fill[0], fill[1]):
+                    log("Registrierung ausgefuellt" if signup else "Login-Formular ausgefuellt")
+                    progress(SIGNUP_PROMPT if signup else FILL_PROMPT, None)
                     break
                 time.sleep(0.75)
             else:
-                log("Login-Formular nicht gefunden, Nutzer meldet sich selbst an")
+                log("Formular nicht gefunden, Nutzer fuellt es selbst aus")
         end = time.time() + timeout
         focused = False
         wait_started = time.time()
@@ -350,10 +376,10 @@ def _try_login(exe, timeout, cancel, progress, accept=None, fill=None):
                 log(f"Browser vor dem Login geschlossen. Letzte Seite: {_page_info(port)}")
                 raise BrowserError("Browser wurde vor dem Login geschlossen.")
             # Der Browser wird nicht umgeleitet: was der Nutzer anklickt, bleibt. Bei der Registrierung nur ein Hinweis.
-            signup = _is_signup_page(_current_url(port))
-            if signup != on_signup:
-                on_signup = signup
-                if signup:
+            on_page = False if signup else _is_signup_page(_current_url(port))
+            if on_page != on_signup:
+                on_signup = on_page
+                if on_page:
                     log(f"Registrierungsseite angezeigt, Hinweis gesetzt. Letzte Seite: {_page_info(port)}")
                     progress(SIGNUP_HINT, None)
                 else:
@@ -392,9 +418,10 @@ def _try_login(exe, timeout, cancel, progress, accept=None, fill=None):
 
 
 def login_via_browser(timeout=300, cancel=lambda: False, progress=lambda text, pct=None: None, accept=None,
-                      fill=None) -> str:
+                      fill=None, signup=False) -> str:
     """accept(cookie) wirft eine Ausnahme, solange Roblox das Cookie nicht bestaetigt. Erst dann ist der Login fertig.
-    fill=(benutzername, passwort) fuellt das Login-Formular aus; CAPTCHA und Codes bleiben beim Nutzer."""
+    fill=(benutzername, passwort) fuellt das Login-Formular aus; CAPTCHA und Codes bleiben beim Nutzer.
+    signup=True oeffnet stattdessen die Registrierung; abgeschickt wird sie nur vom Nutzer selbst."""
     candidates = []
     try:
         candidates.append(ensure_chromium(progress, cancel))
@@ -407,7 +434,7 @@ def login_via_browser(timeout=300, cancel=lambda: False, progress=lambda text, p
         raise BrowserError("Kein Browser gefunden und Chromium konnte nicht geladen werden.\nDetails: " + LOG_FILE)
     for exe in candidates:
         try:
-            return _try_login(exe, timeout, cancel, progress, accept, fill)
+            return _try_login(exe, timeout, cancel, progress, accept, fill, signup)
         except _LaunchFailed as e:
             log(f"Start fehlgeschlagen: {e}")
     raise BrowserError("Der Browser konnte nicht gestartet werden.\nDetails in: " + LOG_FILE)

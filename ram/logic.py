@@ -13,6 +13,23 @@ def extract_cookie(line: str):
     return m.group(1).strip('"') if m else None
 
 
+_NAME_RE = re.compile(r"[A-Za-z0-9_]{3,20}")
+
+
+def signup_problem(username: str, password: str) -> str:
+    """Prüft einen Wunsch-Benutzernamen und ein Passwort nach den Roblox-Regeln vor dem Öffnen des Browsers.
+    Leer, wenn alles passt; sonst ein kurzer Satz. Ob der Name noch frei ist, sagt erst Roblox im Browser."""
+    if not _NAME_RE.fullmatch(username or ""):
+        return "Der Benutzername braucht 3 bis 20 Zeichen: nur Buchstaben, Zahlen und _"
+    if username.startswith("_") or username.endswith("_") or username.count("_") > 1:
+        return "Höchstens ein _ im Benutzernamen, nicht am Anfang oder Ende"
+    if len(password or "") < 8:
+        return "Das Passwort braucht mindestens 8 Zeichen"
+    if username.lower() in password.lower():
+        return "Das Passwort darf den Benutzernamen nicht enthalten"
+    return ""
+
+
 def fmt_num(n) -> str:
     return "–" if n is None else f"{int(n):,}".replace(",", ".")
 
