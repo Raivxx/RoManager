@@ -3,6 +3,11 @@
 Die Änderungen jeder Version. Das Update-Fenster des Programms zeigt den Abschnitt der neuen Version,
 und dieselben Zeilen stehen in der Beschreibung des GitHub-Releases.
 
+## 2.19.1 (05.12.2026)
+
+### Geändert
+- „Neues Konto“ nimmt jetzt eine Liste wie der Benutzer:Passwort-Login: eine Zeile benutzername:passwort pro Konto, bis zu 5 auf einmal. Die Registrierung öffnet sich nacheinander für jedes Konto; schlägt eines fehl, geht es mit dem nächsten weiter. Fehlerhafte Zeilen werden vorher mit Zeilennummer gemeldet.
+
 ## 2.19.0 (05.12.2026)
 
 ### Neu

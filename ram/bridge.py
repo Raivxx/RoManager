@@ -310,27 +310,56 @@ class Bridge(GamesApi, GraphicsApi, ToolsApi):
             added.append(info["username"])
         return {"added": added, "failed": failed}
 
-    def create_via_browser(self, username, password):
-        """Neues Roblox-Konto: die Registrierung öffnet sich im sicheren Browser, Benutzername und Passwort sind
-        schon eingetragen. Geburtsdatum, „Registrieren“ und CAPTCHA erledigt der Nutzer selbst, danach wird das
-        Konto übernommen. Immer nur ein Konto pro Durchgang; das Passwort wird nicht gespeichert."""
-        username, password = (username or "").strip(), password or ""
-        err = logic.signup_problem(username, password)
-        if err:
-            return {"ok": False, "error": err}
-        return {"ok": True, "job": self.jobs.start("signup", lambda job: self._signup_work(job, username, password))}
+    SIGNUP_MAX = 5  # neue Konten pro Durchgang; jedes braucht ohnehin Registrieren und CAPTCHA von Hand
 
-    def _signup_work(self, job, username, password):
-        cookie = browser.login_via_browser(cancel=job.cancelled, progress=job.progress, accept=roblox.get_user,
-                                           fill=(username, password), signup=True)
-        job.progress("Prüfe Konto…", None)
-        info = roblox.get_user(cookie)
-        info["cookie"] = cookie
-        self.store.upsert(info)
-        acc = self.store.find(info["user_id"])
-        api.refresh_account(acc)
-        self.store.save()
-        return {"added": [info["username"]], "failed": []}
+    def create_via_browser(self, text):
+        """Neue Roblox-Konten, eine Zeile „benutzername:passwort“ je Konto. Für jedes öffnet sich die Registrierung im
+        sicheren Browser mit eingetragenem Namen und Passwort. Geburtsdatum, „Registrieren“ und CAPTCHA erledigt der
+        Nutzer selbst, danach wird das Konto übernommen. Passwörter werden nicht gespeichert."""
+        creds = []
+        for i, line in enumerate((text or "").splitlines(), 1):
+            if not line.strip():
+                continue
+            user, sep, pw = line.strip().partition(":")
+            if not sep:
+                return {"ok": False, "error": f"Zeile {i}: Format benutzername:passwort"}
+            err = logic.signup_problem(user.strip(), pw)
+            if err:
+                return {"ok": False, "error": f"Zeile {i}: {err}"}
+            if user.strip().lower() in (u.lower() for u, _ in creds):
+                return {"ok": False, "error": f"Zeile {i}: {user.strip()} steht schon in der Liste"}
+            creds.append((user.strip(), pw))
+        if not creds:
+            return {"ok": False, "error": "Keine Zeile im Format benutzername:passwort gefunden"}
+        if len(creds) > self.SIGNUP_MAX:
+            return {"ok": False, "error": f"Höchstens {self.SIGNUP_MAX} neue Konten auf einmal"}
+        return {"ok": True, "job": self.jobs.start("signup", lambda job: self._signup_work(job, creds))}
+
+    def _signup_work(self, job, creds):
+        added, failed = [], []
+        for i, (user, pw) in enumerate(creds, 1):
+            if job.cancelled():
+                break
+            head = f"Konto {i} von {len(creds)}: {user}"
+
+            def progress(text, pct=None, head=head):
+                job.progress(f"{head}\n{text}", pct)
+            try:
+                cookie = browser.login_via_browser(cancel=job.cancelled, progress=progress, accept=roblox.get_user,
+                                                   fill=(user, pw), signup=True)
+                info = roblox.get_user(cookie)
+            except Exception as ex:  # noqa - ein Konto darf die anderen nicht abbrechen
+                if str(ex) == "Abgebrochen":
+                    break
+                failed.append(f"{user}: {ex}")
+                continue
+            info["cookie"] = cookie
+            self.store.upsert(info)
+            acc = self.store.find(info["user_id"])
+            api.refresh_account(acc)
+            self.store.save()
+            added.append(info["username"])
+        return {"added": added, "failed": failed}
 
     # ---------- Import aus Dateien ----------
     def pick(self, mode: str, types=None, filename: str = ""):

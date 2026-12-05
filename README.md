@@ -33,7 +33,7 @@ Dieses Projekt basiert auf [niccsprojects/Roblox-Account-Manager](https://github
 
 ## Neu in 2.19: Neues Konto erstellen
 
-- „Hinzufügen“ → „Neues Konto erstellen“: Die Roblox-Registrierung öffnet sich im sicheren Browser, Benutzername und Passwort sind schon eingetragen. Geburtsdatum, „Registrieren“ und CAPTCHA erledigst du selbst, danach wird das Konto automatisch übernommen.
+- „Hinzufügen“ → „Neues Konto erstellen“: Die Roblox-Registrierung öffnet sich im sicheren Browser, eine Liste benutzername:passwort (bis zu 5) wird nacheinander eingetragen. Geburtsdatum, „Registrieren“ und CAPTCHA erledigst du selbst, danach wird das Konto automatisch übernommen.
 
 ## Neu in 2.18: Update-Leiste, Import-Fenster, Einstellungen als Fenster
 

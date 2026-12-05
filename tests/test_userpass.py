@@ -86,27 +86,35 @@ class SignupTest(unittest.TestCase):
     def test_invalid_names_and_passwords_never_open_the_browser(self):
         for user, pw in (("ab", "langesPasswort1"), ("_neu", "langesPasswort1"), ("a_b_c", "langesPasswort1"),
                          ("name mit leer", "langesPasswort1"), ("gutername", "kurz"), ("gutername", "xxGuterNamexx")):
-            res = self.b.create_via_browser(user, pw)
+            res = self.b.create_via_browser(f"{user}:{pw}")
             self.assertFalse(res.get("ok"), (user, pw))
             self.assertTrue(res.get("error"))
         self.assertEqual(self.started, [])
 
-    def test_signup_opens_registration_with_filled_name_and_adds_account(self):
-        res = self.b.create_via_browser("  Neues_Konto7 ", "SicheresPw123")
+    def test_each_line_opens_registration_with_filled_form(self):
+        res = self.b.create_via_browser("  Neues_Konto7:SicheresPw123\n\nZweites:pw:mit:doppel\n")
         self.assertTrue(res["ok"])
         calls = []
 
         def fake_login(**kw):
             calls.append((kw["fill"], kw["signup"]))
-            return "cookie-neu"
+            return f"c{len(calls)}"
 
+        users = {"c1": {"user_id": 9, "username": "Neues_Konto7"}, "c2": {"user_id": 10, "username": "Zweites"}}
         with mock.patch.object(browser, "login_via_browser", side_effect=fake_login), \
-                mock.patch.object(roblox, "get_user", return_value={"user_id": 9, "username": "Neues_Konto7"}), \
+                mock.patch.object(roblox, "get_user", side_effect=lambda c: dict(users[c])), \
                 mock.patch("ram.bridge.api.refresh_account"), mock.patch.object(self.b.store, "save"):
             out = self.started[0](FakeJob())
-        self.assertEqual(calls, [(("Neues_Konto7", "SicheresPw123"), True)])
-        self.assertEqual(out["added"], ["Neues_Konto7"])
+        self.assertEqual(calls, [(("Neues_Konto7", "SicheresPw123"), True), (("Zweites", "pw:mit:doppel"), True)])
+        self.assertEqual(out["added"], ["Neues_Konto7", "Zweites"])
         self.assertNotIn("SicheresPw123", repr(self.b.store.accounts))
+
+    def test_list_limits(self):
+        many = "\n".join(f"konto{i}:langesPasswort" for i in range(Bridge.SIGNUP_MAX + 1))
+        self.assertFalse(self.b.create_via_browser(many).get("ok"))
+        self.assertFalse(self.b.create_via_browser("doppelt:langesPw1\nDOPPELT:langesPw2").get("ok"))
+        self.assertIn("Zeile 2", self.b.create_via_browser("gut:langesPasswort\nkaputt").get("error", ""))
+        self.assertEqual(self.started, [])
 
     def test_signup_script_fills_but_never_submits(self):
         self.assertIn("#signup-username", browser._SIGNUP_JS)

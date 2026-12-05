@@ -2,7 +2,7 @@
 import webbrowser
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QRadioButton, QScrollArea,
                                QStackedWidget, QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
 
@@ -504,41 +504,24 @@ class ImportAccountsDialog(Modal):
         col = QVBoxLayout(page)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(10)
-        col.addWidget(_note("Wähle Benutzername und Passwort. Die Roblox-Registrierung öffnet sich in einem sicheren "
-                            "Browser und beides ist schon eingetragen. Ist das Konto erstellt, wird es automatisch "
-                            "übernommen."))
-        form = QGridLayout()
-        form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(8)
-        self.new_user = QLineEdit()
-        self.new_user.setPlaceholderText("3–20 Zeichen: Buchstaben, Zahlen, _")
-        self.new_user.setMaxLength(20)
-        self.new_pass = QLineEdit()
-        self.new_pass.setEchoMode(QLineEdit.Password)
-        self.new_pass.setPlaceholderText("mindestens 8 Zeichen")
-        form.addWidget(QLabel("Benutzername"), 0, 0)
-        form.addWidget(self.new_user, 0, 1)
-        form.addWidget(QLabel("Passwort"), 1, 0)
-        form.addWidget(self.new_pass, 1, 1)
-        self.new_show = QCheckBox("Passwort anzeigen")
-        self.new_show.toggled.connect(
-            lambda on: self.new_pass.setEchoMode(QLineEdit.Normal if on else QLineEdit.Password))
-        form.addWidget(self.new_show, 2, 1)
-        form.setColumnStretch(1, 1)
-        col.addLayout(form)
-        col.addStretch(1)
-        col.addWidget(_note("Im Browser wählst du noch das Geburtsdatum, klickst auf „Registrieren“ und löst das "
-                            "CAPTCHA. Ob der Name frei ist, zeigt Roblox dort an. Das Passwort wird nicht "
-                            "gespeichert – merk es dir oder nutze einen Passwortmanager.", "foot"))
+        col.addWidget(_note("Ein benutzername:passwort pro Zeile, höchstens 5. Für jedes Konto öffnet sich die "
+                            "Roblox-Registrierung in einem sicheren Browser, Name und Passwort sind schon eingetragen. "
+                            "Ist das Konto erstellt, wird es automatisch übernommen."))
+        self.new_text = QPlainTextEdit()
+        self.new_text.setObjectName("json")
+        self.new_text.setPlaceholderText("benutzername:passwort")
+        self.new_text.setMinimumHeight(140)
+        col.addWidget(self.new_text, 1)
+        col.addWidget(_note("Namen: 3–20 Zeichen, Buchstaben, Zahlen und höchstens ein _. Passwort ab 8 Zeichen. "
+                            "Im Browser wählst du das Geburtsdatum, klickst auf „Registrieren“ und löst das CAPTCHA. "
+                            "Passwörter werden nicht gespeichert – heb die Liste selbst auf.", "foot"))
         self.new_err = _err_label()
         col.addWidget(self.new_err)
         row = QHBoxLayout()
         row.addStretch(1)
-        self.new_btn = button("Registrierung öffnen", "primary")
+        self.new_btn = button("Konten erstellen", "primary")
         self.new_btn.setEnabled(False)
-        for f in (self.new_user, self.new_pass):
-            f.textChanged.connect(lambda _t: self.new_btn.setEnabled(bool(self.new_user.text().strip() and
-                                                                           self.new_pass.text())))
+        self.new_text.textChanged.connect(lambda: self.new_btn.setEnabled(bool(self.new_text.toPlainText().strip())))
         self.new_btn.clicked.connect(self.create_account)
         row.addWidget(self.new_btn)
         col.addLayout(row)
@@ -591,12 +574,12 @@ class ImportAccountsDialog(Modal):
 
     def create_account(self):
         self.new_err.setText("")
-        res = self.bridge.create_via_browser(self.new_user.text(), self.new_pass.text())
+        res = self.bridge.create_via_browser(self.new_text.toPlainText())
         if not res.get("job"):
             return self.new_err.setText(res.get("error", "Ungültige Eingabe"))
         st = wait_job(self, self.bridge, res["job"], "Konto erstellen", external_input=True)
         if self._report(st, self.new_err):
-            self.new_pass.clear()
+            self.new_text.clear()
             self.accept()
 
 
