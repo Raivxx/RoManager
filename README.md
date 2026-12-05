@@ -31,6 +31,10 @@ Geht die EXE sofort wieder zu bzw. bleibt ein schwarzes Fenster offen: `build-de
 
 Dieses Projekt basiert auf [niccsprojects/Roblox-Account-Manager](https://github.com/niccsprojects/Roblox-Account-Manager), das unter GPL-3.0 steht. Auch diese Version steht unter GPL-3.0. Der Quellcode ist öffentlich, die Lizenzdatei `LICENSE` gehört ins Repo.
 
+## Neu in 2.19: Neues Konto erstellen
+
+- „Hinzufügen“ → „Neues Konto erstellen“: Die Roblox-Registrierung öffnet sich im sicheren Browser, Benutzername und Passwort sind schon eingetragen. Geburtsdatum, „Registrieren“ und CAPTCHA erledigst du selbst, danach wird das Konto automatisch übernommen.
+
 ## Neu in 2.18: Update-Leiste, Import-Fenster, Einstellungen als Fenster
 
 - Neue Versionen meldet eine Leiste oben im Fenster.
